@@ -857,7 +857,6 @@ export const parseAppsScriptAttendanceRows = (
     });
 
     const KNOWN_NAME_ALIASES = {
-      "nitish sindhe": "Nitish Shende",
       "bhavika namdev": "Bhavika Namdeo",
       "rajnee barvekar": "Rajnee Barvekar",
       "aditya raj singh": "ADITYA RAJ SINGH",
@@ -1466,6 +1465,42 @@ export const resolveMonthlyAttendanceSlice = (monthlyData = null, targetSpec = n
       },
       availableMonths,
     };
+  }
+
+  // Fallback 2: Match by month number or month name if exact year key not found
+  const reqMonthNum = targetSpec?.month || (key && /^\d{4}-\d{2}$/.test(key) ? parseInt(key.split("-")[1], 10) : null);
+  const reqMonthName = targetSpec?.monthName ? String(targetSpec.monthName).toLowerCase() : null;
+  if (reqMonthNum || reqMonthName) {
+    const matched = availableMonths.find((m) => {
+      if (reqMonthNum && m.month === reqMonthNum) return true;
+      if (reqMonthName && m.monthName && m.monthName.toLowerCase() === reqMonthName) return true;
+      return false;
+    });
+    if (matched && matched.key && byMonth[matched.key]) {
+      return {
+        ready: true,
+        found: true,
+        isAllMonths: false,
+        slice: {
+          ...byMonth[matched.key],
+          isSingleMonthScope: true,
+          googleSheetUrl: monthlyData.googleSheetUrl,
+        },
+        availableMonths,
+      };
+    }
+    if (matched && monthlyData.monthKey === matched.key) {
+      return {
+        ready: true,
+        found: true,
+        isAllMonths: false,
+        slice: {
+          ...monthlyData,
+          isSingleMonthScope: true,
+        },
+        availableMonths,
+      };
+    }
   }
 
   return {

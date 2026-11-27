@@ -1,6 +1,7 @@
+import React from "react";
 import { useNavigate } from "react-router-dom";
 
-export default function CAHARSHSHARMA() {
+function RahulSinghBanjara() {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -14,7 +15,7 @@ export default function CAHARSHSHARMA() {
       <div style={styles.header}>
         <div style={styles.headerTop}>
           <div>
-            <h1 style={styles.heading}>CA HARSH SHARMA</h1>
+            <h1 style={styles.heading}>Rahul Singh Banjara</h1>
             <p style={styles.subHeading}>Agrawal Jain & Co.</p>
           </div>
 
@@ -32,7 +33,7 @@ export default function CAHARSHSHARMA() {
 
         <div
           style={styles.card}
-          onClick={() => navigate("/daharshsharma")}
+          onClick={() => navigate("/darahulsinghbanjara")}
         >
           <h2 style={styles.cardTitle}>Daily Attendance</h2>
           <p style={styles.cardText}>
@@ -42,31 +43,30 @@ export default function CAHARSHSHARMA() {
 
         <div
           style={styles.card}
-        
-          onClick={() => navigate("/employee-daily-working/CA%20Harsh%20Sharma")}
-        ><h2 style={styles.cardTitle}>Daily Working</h2>
+          onClick={() => navigate("/employee-daily-working/Rahul%20Singh%20Banjara")}
+        >
+          <h2 style={styles.cardTitle}>Daily Working</h2>
           <p style={styles.cardText}>
             Submit daily work updates
           </p>
         </div>
 
-       <div
+        <div
           style={styles.card}
-          onClick={() => navigate("/cdharshsharma")}
+          onClick={() => navigate("/mis2delegation")}
         >
-          <h2 style={styles.cardTitle}>Checklist & Delegation</h2>
-          {/* <p style={styles.cardText}>
-            Apply for leave requests
-          </p> */}
+          <h2 style={styles.cardTitle}>Delegation</h2>
+          <p style={styles.cardText}>
+            Manage delegated tasks
+          </p>
         </div>
 
-
-        {/* <div style={styles.card}>
+        <div style={styles.card}>
           <h2 style={styles.cardTitle}>Checklist</h2>
           <p style={styles.cardText}>
             Complete assigned checklists
           </p>
-        </div> */}
+        </div>
 
         <div style={styles.card}>
           <h2 style={styles.cardTitle}>Pending CL</h2>
@@ -92,16 +92,6 @@ export default function CAHARSHSHARMA() {
           <h2 style={styles.cardTitle}>Pending Approvals</h2>
           <p style={styles.cardText}>
             Review pending approvals
-          </p>
-        </div>
-
-        <div
-          style={styles.card}
-          onClick={() => navigate("/internal-audit-fms")}
-        >
-          <h2 style={styles.cardTitle}>Internal-Audit-FMS</h2>
-          <p style={styles.cardText}>
-            Check today attendance status
           </p>
         </div>
 
@@ -221,3 +211,6 @@ const styles = {
     opacity: "0.95",
   },
 };
+
+export { RahulSinghBanjara };
+export default RahulSinghBanjara;

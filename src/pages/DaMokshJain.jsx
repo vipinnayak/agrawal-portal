@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import "../da.css";
+import "./da.css";
 
-function DaNitishSindhe() {
+function DaMokshJain() {
   const navigate = useNavigate();
 
   const [attendanceData, setAttendanceData] = useState([]);
 
   useEffect(() => {
     fetch(
-      "https://script.google.com/macros/s/AKfycbzaOC1HeBPiEWZ25ElU0Clh-BNMnYfM_kxDAPpcQq9MvbKgV4-qpIrnazE-A31EgkjJ2w/exec"
+      "https://script.google.com/macros/s/AKfycbzwGkuDW6hsa7HNYkor0YznFQ8GptJUO1Z8ZC9fyVXKxaEtte4QKX43hgLNEjX6MlWI/exec"
     )
       .then((res) => res.json())
       .then((data) => {
@@ -64,7 +64,7 @@ function DaNitishSindhe() {
 
           <div className="dw-card-scroll">
 
-           {pendingAttendance.length > 0 ? (
+            {pendingAttendance.length > 0 ? (
   pendingAttendance.map((item, index) => {
     let value = item;
 
@@ -154,4 +154,5 @@ function DaNitishSindhe() {
   );
 }
 
-export default DaNitishSindhe;
+export { DaMokshJain };
+export default DaMokshJain;

@@ -1,6 +1,7 @@
+import React from "react";
 import { useNavigate } from "react-router-dom";
 
-export default function NitishShende() {
+function KrishnakantShriwas() {
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -14,7 +15,7 @@ export default function NitishShende() {
       <div style={styles.header}>
         <div style={styles.headerTop}>
           <div>
-            <h1 style={styles.heading}>Nitish Shendhe</h1>
+            <h1 style={styles.heading}>Krishnakant Shriwas</h1>
             <p style={styles.subHeading}>Agrawal Jain & Co.</p>
           </div>
 
@@ -32,7 +33,7 @@ export default function NitishShende() {
 
         <div
           style={styles.card}
-          onClick={() => navigate("/danitishsindhe")}
+          onClick={() => navigate("/dakrishnakant")}
         >
           <h2 style={styles.cardTitle}>Daily Attendance</h2>
           <p style={styles.cardText}>
@@ -42,15 +43,18 @@ export default function NitishShende() {
 
         <div
           style={styles.card}
-        
-          onClick={() => navigate("/employee-daily-working/Nitish%20Shende")}
-        ><h2 style={styles.cardTitle}>Daily Working</h2>
+          onClick={() => navigate("/employee-daily-working/Krishnakant%20Shriwas")}
+        >
+          <h2 style={styles.cardTitle}>Daily Working</h2>
           <p style={styles.cardText}>
             Submit daily work updates
           </p>
         </div>
 
-        <div style={styles.card}>
+        <div
+          style={styles.card}
+          onClick={() => navigate("/mis2delegation")}
+        >
           <h2 style={styles.cardTitle}>Delegation</h2>
           <p style={styles.cardText}>
             Manage delegated tasks
@@ -90,8 +94,6 @@ export default function NitishShende() {
             Review pending approvals
           </p>
         </div>
-
-        
 
         <div style={styles.card}>
           <h2 style={styles.cardTitle}>Client Management</h2>
@@ -209,3 +211,6 @@ const styles = {
     opacity: "0.95",
   },
 };
+
+export { KrishnakantShriwas };
+export default KrishnakantShriwas;

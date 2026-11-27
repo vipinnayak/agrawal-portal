@@ -2,14 +2,14 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./da.css";
 
-function DailyAttendanceHarshSharma() {
+function DaPunitChopra() {
   const navigate = useNavigate();
 
   const [attendanceData, setAttendanceData] = useState([]);
 
   useEffect(() => {
     fetch(
-      "https://script.google.com/macros/s/AKfycbw1EDr9C52pQT4WdywDMDQ4SAvR4FM3IeNM5CkDlxu8b-mpbg3XVsb5LrSnh5c2-Wrd/exec"
+      "https://script.google.com/macros/s/AKfycbzwGkuDW6hsa7HNYkor0YznFQ8GptJUO1Z8ZC9fyVXKxaEtte4QKX43hgLNEjX6MlWI/exec"
     )
       .then((res) => res.json())
       .then((data) => {
@@ -64,7 +64,7 @@ function DailyAttendanceHarshSharma() {
 
           <div className="dw-card-scroll">
 
-           {pendingAttendance.length > 0 ? (
+            {pendingAttendance.length > 0 ? (
   pendingAttendance.map((item, index) => {
     let value = item;
 
@@ -93,6 +93,7 @@ function DailyAttendanceHarshSharma() {
 ) : (
   <div className="dw-scroll-item">No Pending Attendance</div>
 )}
+
           </div>
 
           <p>Pending Attendance</p>
@@ -153,4 +154,5 @@ function DailyAttendanceHarshSharma() {
   );
 }
 
-export default DailyAttendanceHarshSharma;
+export { DaPunitChopra };
+export default DaPunitChopra;

@@ -78,17 +78,29 @@ export default function DailyWorking() {
     else setLoading(true);
 
     try {
-      const [wLogs, pLogs, eMaster, dData] = await Promise.all([
-        fetchDailyWorkingLogs(),
+      const results = await Promise.allSettled([
+        fetchDailyWorkingLogs(isRefresh),
         fetchCardPunchLogs(),
         fetchEmployeeMasterList(),
         fetchDropdownsData(),
       ]);
 
-      setWorkingLogs(wLogs);
+      const wLogs =
+        results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : [];
+      const pLogs =
+        results[1].status === "fulfilled" && Array.isArray(results[1].value) ? results[1].value : [];
+      const eMaster =
+        results[2].status === "fulfilled" && Array.isArray(results[2].value) ? results[2].value : [];
+      const dData =
+        results[3].status === "fulfilled" && results[3].value ? results[3].value : { doers: [], departments: [] };
+
+      if (wLogs.length > 0) {
+        setWorkingLogs(wLogs);
+        if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = wLogs;
+      }
       setPunchLogs(pLogs);
       setEmployeeMaster(eMaster);
-      setDropdowns(dData || { doers: [], departments: [] });
+      setDropdowns(dData);
       setSourceStatus(getDailyWorkingSourceStatus());
     } catch (err) {
       console.error("Error loading daily working dashboard data:", err);

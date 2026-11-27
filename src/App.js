@@ -25,8 +25,6 @@ import AttendanceForm from "./pages/AttendanceForm";
 import DelegationDashboard from "./pages/DelegationDashboard";
 import DelegationForm from "./pages/DelegationForm";
 import DailyWorkingHarshMittal from "./pages/DailyWorkingHarshMittal";
-import CAHARSHSHARMA from "./pages/CAHARSHSHARMA";
-import DailyWorkingHarshSharma from "./pages/DailyWorkingHarshSharma";
 import InternalAuditFMS from "./pages/InternalAuditFMS";
 import InternalAuditForm from "./pages/InternalAuditForm";
 import InternalAuditDetails from "./pages/InternalAuditDetails";
@@ -80,11 +78,27 @@ import VikasSingh from "./pages/VikasSingh";
 import GauriSharma from "./pages/GauriSharma";
 import DayaluDewangan from "./pages/DayaluDewangan";
 import JituTati from "./pages/JituTati";
-import NitishShende from "./pages/NitishShende";
+import LakhanLal from "./pages/LakhanLal";
+import DaLakhanLal from "./pages/DaLakhanLal";
+import RahulSinghBanjara from "./pages/RahulSinghBanjara";
+import DaRahulSinghBanjara from "./pages/DaRahulSinghBanjara";
+import KrishnakantShriwas from "./pages/KrishnakantShriwas";
+import DaKrishnakant from "./pages/DaKrishnakant";
+import MohitAgrawal from "./pages/MohitAgrawal";
+import DaMohitAgrawal from "./pages/DaMohitAgrawal";
+import MokshJain from "./pages/MokshJain";
+import DaMokshJain from "./pages/DaMokshJain";
+import NikitaSahu from "./pages/NikitaSahu";
+import DaNikitaSahu from "./pages/DaNikitaSahu";
+import AbhishekSoni from "./pages/AbhishekSoni";
+import DaAbhishekSoni from "./pages/DaAbhishekSoni";
+import PunitChopra from "./pages/PunitChopra";
+import DaPunitChopra from "./pages/DaPunitChopra";
+import TVijayShankar from "./pages/TVijayShankar";
+import DaTVijayShankar from "./pages/DaTVijayShankar";
 import DailyAttendanceHarshMittal from "./pages/DailyAttedanceHarshMittal";
 import DailyAttendanceChandan from "./pages/DailyAttedanceChandan";
 import DailyAttendanceDrishti from "./pages/DailyAttedanceDrishti";
-import DailyAttendanceHarshSharma from "./pages/DailyAttedanceHarshSharma";
 import DailyAttendanceKanha from "./pages/DailyAttedanceKanha";
 import DailyAttendancePankaj from "./pages/DailyAttedancePankaj";
 import DailyAttendancePratibha from "./pages/DailyAttedancePratibha";
@@ -145,7 +159,6 @@ import MIS2Delegation from "./pages/MIS2Delegation";
 import CDHarshMittal from "./pages/Checklist&Delegation/CDHarshMittal";
 import CDChandanSingh from "./pages/Checklist&Delegation/CDChandhanSingh";
 import CDDrishtiChandnani from "./pages/Checklist&Delegation/CDDrishtiChandnani";
-import CDHarshSHarma from "./pages/Checklist&Delegation/CDHarshSharma";
 import CDPankajAgrawal from "./pages/Checklist&Delegation/CDPankajAgrawal";
 import CDPratibhaAgrawal from "./pages/Checklist&Delegation/CDPratibhaAgrawal";
 import CDPriyaDhani from "./pages/Checklist&Delegation/CDPriyaDhani";
@@ -167,24 +180,190 @@ import DaMeenuPatel from "./pages/Juniorsandplant/DaMeenuPatel";
 import DaMuktiPathak from "./pages/Juniorsandplant/DaMuktiPathak";
 import DaNareshPrajapati from "./pages/Juniorsandplant/DaNareshPrajapati";
 import DaNikhilDawani from "./pages/Juniorsandplant/DaNikhilDawani";
-import DaNitishSindhe from "./pages/Juniorsandplant/DaNitishSindhe";
-import AshuGupta from "./pages/AshuGupta";
 import Akshita from "./pages/Akshita";
 import ManviRoy from "./pages/ManviRoy";
 import RadhikaSinghBhaitan from "./pages/RadhikaSinghBhaitan";
 import DailyAttendanceManviRoy from "./pages/DailyAttendanceManviRoy";
 import KhushaliSahuHr from "./pages/KhushaliSahuHr";
 import Forms from "./pages/Forms";
+import { ARTICLES_LIST, normalizeName } from "./utils/attendanceConfig";
 
-// Global Chatbot wrapper that hides the AI assistant on the login page ("/")
-// and renders it on all employee dashboards and ERP pages after login
+// Allowed executive dashboards where the Executive AI Chatbot is visible:
+// Full Executive Access (All modules: Attendance, Daily Working, PMS, Task Delegation, FMS, Labour Law, 360):
+// 1. Admin Dashboard (/admin-md, /admin, /rajesh-agrawal, /pending-approvals-admin)
+// 2. Supriya Dashboard (/supriya)
+// 3. Vaishali Dashboard (/vaishali)
+// 4. Rajni Dashboard (/rajni)
+const FULL_EXECUTIVE_CHATBOT_PATHS = [
+  "/admin-md",
+  "/admin",
+  "/pending-approvals-admin",
+  "/rajesh-agrawal",
+  "/supriya",
+  "/vaishali",
+  "/rajni",
+];
+
+// Attendance-Only Executive Chatbot Access:
+// 5. Babita Dashboard (/babita, /dababita)
+// 6. Khushali Dashboard (/khushali-sahu, /khushali, /dakhushali)
+// 7. Yogita Dashboard (/yogita)
+// 8. Bhavika Dashboard (/bhavika, /dabhavika)
+const ATTENDANCE_ONLY_CHATBOT_PATHS = [
+  "/babita",
+  "/dababita",
+  "/khushali-sahu",
+  "/khushali",
+  "/dakhushali",
+  "/yogita",
+  "/bhavika",
+  "/dabhavika",
+];
+
+// Daily Working-Only Executive Chatbot Access for all 28 Articles:
+const ARTICLE_DAILY_WORKING_ONLY_CHATBOT_PATHS = [
+  "/adityaraj",
+  "/daaditya",
+  "/akshita",
+  "/akshitaa",
+  "/daakshita",
+  "/anirudh",
+  "/daanirudh",
+  "/ankit-singh",
+  "/daankitsingh",
+  "/ca-ankit",
+  "/daily-working-ankit",
+  "/aryaman",
+  "/daaryaman",
+  "/deevya",
+  "/dadeevya",
+  "/harsh-gupta",
+  "/daharshkumargupta",
+  "/mahak",
+  "/damahakjain",
+  "/mahak-khatri",
+  "/manvi-roy",
+  "/damanviroy",
+  "/moksh",
+  "/mukti",
+  "/damuktipathak",
+  "/naresh-prajapati",
+  "/danaresh",
+  "/daily-working-naresh",
+  "/nikhil",
+  "/danikhildawani",
+  "/palak",
+  "/pihu",
+  "/piyush",
+  "/poorva-sharma",
+  "/radhika-singh",
+  "/daradhika",
+  "/sania",
+  "/sanidhya",
+  "/sarthak",
+  "/shubham",
+  "/shubham-verma",
+  "/simran-patnaik",
+  "/sonal",
+  "/dasonal",
+  "/shushant",
+  "/sushant",
+  "/vikas-sonwani",
+  "/yogesh",
+  "/lakhan-lal",
+  "/lakhanlal",
+  "/lakhan",
+  "/dalakhanlal",
+  "/dalakhan",
+  "/rahul-singh-banjara",
+  "/rahulsinghbanjara",
+  "/rahul-singh",
+  "/rahulsingh",
+  "/darahulsinghbanjara",
+  "/darahulsingh",
+  "/da-rahul-singh-banjara",
+  "/krishnakant-shriwas",
+  "/krishnakantshriwas",
+  "/krishnakant",
+  "/dakrishnakant",
+  "/da-krishnakant",
+  "/mohit-agrawal",
+  "/mohitagrawal",
+  "/mohit",
+  "/damohitagrawal",
+  "/damohit",
+  "/da-mohit-agrawal",
+  "/moksh-jain",
+  "/mokshjain",
+  "/damokshjain",
+  "/damoksh",
+  "/da-moksh-jain",
+  "/nikita-sahu",
+  "/nikitasahu",
+  "/nikita",
+  "/danikitasahu",
+  "/danikita",
+  "/da-nikita-sahu",
+  "/abhishek-soni",
+  "/abhisheksoni",
+  "/abhishek",
+  "/daabhisheksoni",
+  "/daabhishek",
+  "/da-abhishek-soni",
+  "/punit-chopra",
+  "/punitchopra",
+  "/punit",
+  "/dapunitchopra",
+  "/dapunit",
+  "/da-punit-chopra",
+  "/tvijay-shankar",
+  "/tvijayshankar",
+  "/vijay-shankar",
+  "/vijayshankar",
+  "/t-vijay-shankar",
+  "/datvijayshankar",
+  "/davijayshankar",
+  "/da-tvijay-shankar",
+  "/mis2delegation",
+];
+
 function GlobalExecutiveChatbot() {
   const location = useLocation();
-  const currentPath = (location.pathname || "").toLowerCase().trim();
-  if (currentPath === "" || currentPath === "/" || currentPath === "/login") {
+  const currentPath = (location.pathname || "").toLowerCase().trim().replace(/\/+$/, "");
+
+  // Full Executive Access for Admin, Supriya, Vaishali, and Rajni
+  const isFullExecutive = FULL_EXECUTIVE_CHATBOT_PATHS.some(
+    (allowedPath) => currentPath === allowedPath || currentPath.startsWith(`${allowedPath}/`)
+  );
+
+  // Attendance-Only Access for Babita, Khushali, Yogita, and Bhavika
+  const isAttendanceOnly = ATTENDANCE_ONLY_CHATBOT_PATHS.some(
+    (allowedPath) => currentPath === allowedPath || currentPath.startsWith(`${allowedPath}/`)
+  );
+
+  // Daily Working-Only Access for all 28 Articles
+  const isArticle =
+    ARTICLE_DAILY_WORKING_ONLY_CHATBOT_PATHS.some(
+      (allowedPath) => currentPath === allowedPath || currentPath.startsWith(`${allowedPath}/`)
+    ) ||
+    (currentPath.startsWith("/employee-daily-working/") &&
+      ARTICLES_LIST.some((art) => {
+        const cleanArt = normalizeName(art.name);
+        const urlName = decodeURIComponent(currentPath.replace("/employee-daily-working/", "")).toLowerCase();
+        return cleanArt === normalizeName(urlName);
+      }));
+
+  const isDailyWorkingOnly = !isFullExecutive && !isAttendanceOnly && isArticle;
+
+  if (!isFullExecutive && !isAttendanceOnly && !isDailyWorkingOnly) {
     return null;
   }
-  return <ExecutiveAIChatbot />;
+  return (
+    <ExecutiveAIChatbot
+      attendanceOnly={isAttendanceOnly}
+      dailyWorkingOnly={isDailyWorkingOnly}
+    />
+  );
 }
 
 function App() {
@@ -221,10 +400,6 @@ function App() {
           path="/dakhemlalsahu"
           element={<DaKhemlalSahu/>}
         />
-         <Route
-          path="/ashu-gupta"
-          element={<AshuGupta/>}
-        />
         <Route
           path="/damahakjain"
           element={<DaMahakJain/>}
@@ -244,10 +419,6 @@ function App() {
         <Route
           path="/danikhildawani"
           element={<DaNikhilDawani/>}
-        />
-        <Route
-          path="/danitishsindhe"
-          element={<DaNitishSindhe/>}
         />
         <Route
           path="/dajitutati"
@@ -298,10 +469,6 @@ function App() {
           element={<DailyAttendanceHarshMittal/>}
         />
          <Route
-          path="/daharshsharma"
-          element={<DailyAttendanceHarshSharma/>}
-        />
-         <Route
           path="/dakanha"
           element={<DailyAttendanceKanha/>}
         />
@@ -349,10 +516,6 @@ function App() {
   <Route
           path="/cdharshmittal"
           element={<CDHarshMittal/>}
-        />
-         <Route
-          path="/cdharshsharma"
-          element={<CDHarshSHarma/>}
         />
          <Route
           path="/cdchandansingh"
@@ -565,10 +728,6 @@ function App() {
           element={<RadhikaSinghBhaitan/>}
         />
         <Route
-          path="/daharshsharma"
-          element={<DailyAttendanceHarshSharma/>}
-        />
-        <Route
           path="/dapankaj"
           element={<DailyAttendancePankaj/>}
         />
@@ -653,8 +812,224 @@ function App() {
           element={<JituTati/>}
         />
         <Route
-          path="/nitish"
-          element={<NitishShende/>}
+          path="/lakhan-lal"
+          element={<LakhanLal/>}
+        />
+        <Route
+          path="/lakhanlal"
+          element={<LakhanLal/>}
+        />
+        <Route
+          path="/lakhan"
+          element={<LakhanLal/>}
+        />
+        <Route
+          path="/dalakhanlal"
+          element={<DaLakhanLal/>}
+        />
+        <Route
+          path="/dalakhan"
+          element={<DaLakhanLal/>}
+        />
+        <Route
+          path="/rahul-singh-banjara"
+          element={<RahulSinghBanjara/>}
+        />
+        <Route
+          path="/rahulsinghbanjara"
+          element={<RahulSinghBanjara/>}
+        />
+        <Route
+          path="/rahul-singh"
+          element={<RahulSinghBanjara/>}
+        />
+        <Route
+          path="/rahulsingh"
+          element={<RahulSinghBanjara/>}
+        />
+        <Route
+          path="/darahulsinghbanjara"
+          element={<DaRahulSinghBanjara/>}
+        />
+        <Route
+          path="/darahulsingh"
+          element={<DaRahulSinghBanjara/>}
+        />
+        <Route
+          path="/da-rahul-singh-banjara"
+          element={<DaRahulSinghBanjara/>}
+        />
+        <Route
+          path="/krishnakant-shriwas"
+          element={<KrishnakantShriwas/>}
+        />
+        <Route
+          path="/krishnakantshriwas"
+          element={<KrishnakantShriwas/>}
+        />
+        <Route
+          path="/krishnakant"
+          element={<KrishnakantShriwas/>}
+        />
+        <Route
+          path="/dakrishnakant"
+          element={<DaKrishnakant/>}
+        />
+        <Route
+          path="/da-krishnakant"
+          element={<DaKrishnakant/>}
+        />
+        <Route
+          path="/mohit-agrawal"
+          element={<MohitAgrawal/>}
+        />
+        <Route
+          path="/mohitagrawal"
+          element={<MohitAgrawal/>}
+        />
+        <Route
+          path="/mohit"
+          element={<MohitAgrawal/>}
+        />
+        <Route
+          path="/damohitagrawal"
+          element={<DaMohitAgrawal/>}
+        />
+        <Route
+          path="/damohit"
+          element={<DaMohitAgrawal/>}
+        />
+        <Route
+          path="/da-mohit-agrawal"
+          element={<DaMohitAgrawal/>}
+        />
+        <Route
+          path="/moksh-jain"
+          element={<MokshJain/>}
+        />
+        <Route
+          path="/mokshjain"
+          element={<MokshJain/>}
+        />
+        <Route
+          path="/moksh"
+          element={<MokshJain/>}
+        />
+        <Route
+          path="/damokshjain"
+          element={<DaMokshJain/>}
+        />
+        <Route
+          path="/damoksh"
+          element={<DaMokshJain/>}
+        />
+        <Route
+          path="/da-moksh-jain"
+          element={<DaMokshJain/>}
+        />
+        <Route
+          path="/nikita-sahu"
+          element={<NikitaSahu/>}
+        />
+        <Route
+          path="/nikitasahu"
+          element={<NikitaSahu/>}
+        />
+        <Route
+          path="/nikita"
+          element={<NikitaSahu/>}
+        />
+        <Route
+          path="/danikitasahu"
+          element={<DaNikitaSahu/>}
+        />
+        <Route
+          path="/danikita"
+          element={<DaNikitaSahu/>}
+        />
+        <Route
+          path="/da-nikita-sahu"
+          element={<DaNikitaSahu/>}
+        />
+        <Route
+          path="/abhishek-soni"
+          element={<AbhishekSoni/>}
+        />
+        <Route
+          path="/abhisheksoni"
+          element={<AbhishekSoni/>}
+        />
+        <Route
+          path="/abhishek"
+          element={<AbhishekSoni/>}
+        />
+        <Route
+          path="/daabhisheksoni"
+          element={<DaAbhishekSoni/>}
+        />
+        <Route
+          path="/daabhishek"
+          element={<DaAbhishekSoni/>}
+        />
+        <Route
+          path="/da-abhishek-soni"
+          element={<DaAbhishekSoni/>}
+        />
+        <Route
+          path="/punit-chopra"
+          element={<PunitChopra/>}
+        />
+        <Route
+          path="/punitchopra"
+          element={<PunitChopra/>}
+        />
+        <Route
+          path="/punit"
+          element={<PunitChopra/>}
+        />
+        <Route
+          path="/dapunitchopra"
+          element={<DaPunitChopra/>}
+        />
+        <Route
+          path="/dapunit"
+          element={<DaPunitChopra/>}
+        />
+        <Route
+          path="/da-punit-chopra"
+          element={<DaPunitChopra/>}
+        />
+        <Route
+          path="/tvijay-shankar"
+          element={<TVijayShankar/>}
+        />
+        <Route
+          path="/tvijayshankar"
+          element={<TVijayShankar/>}
+        />
+        <Route
+          path="/t-vijay-shankar"
+          element={<TVijayShankar/>}
+        />
+        <Route
+          path="/vijay-shankar"
+          element={<TVijayShankar/>}
+        />
+        <Route
+          path="/vijayshankar"
+          element={<TVijayShankar/>}
+        />
+        <Route
+          path="/datvijayshankar"
+          element={<DaTVijayShankar/>}
+        />
+        <Route
+          path="/davijayshankar"
+          element={<DaTVijayShankar/>}
+        />
+        <Route
+          path="/da-tvijay-shankar"
+          element={<DaTVijayShankar/>}
         />
 
         {/* MIS 1 */}
@@ -743,6 +1118,10 @@ function App() {
           path="/admin-md"
           element={<AdminMD />}
         />
+        <Route
+          path="/admin"
+          element={<AdminMD />}
+        />
 
         {/* LEAVE FORM */}
 
@@ -798,10 +1177,6 @@ function App() {
         <Route
           path="/ca-harsh-mittal"
           element={<CAHARSHMITTAL />}
-        />
-        <Route
-          path="/ca-harsh-sharma"
-          element={<CAHARSHSHARMA />}
         />
         <Route
           path="/ca-priya"
@@ -893,10 +1268,6 @@ function App() {
         <Route
           path="/daily-working-Vikas"
           element={<DailyWorkingVikas />}
-        />
-        <Route
-          path="/daily-working-harsh-sharma"
-          element={<DailyWorkingHarshSharma />}
         />
         <Route
           path="/daily-working-Kanha"

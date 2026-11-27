@@ -62,7 +62,10 @@ export default function Sarikahr() {
 
         {/* DELEGATION */}
 
-        <div style={{...styles.card, background:"#7c3aed"}}>
+        <div
+          style={{ ...styles.card, background: "#7c3aed" }}
+          onClick={() => navigate("/mis2delegation")}
+        >
 
           <h2 style={styles.cardTitle}>
             Delegation

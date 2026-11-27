@@ -52,18 +52,18 @@ const feedState = {
 
 const MONTH_NAMES_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_NAME_TO_INDEX = {
-  jan: 0, january: 0,
-  feb: 1, february: 1,
-  mar: 2, march: 2,
-  apr: 3, april: 3,
+  jan: 0, january: 0, januauary: 0, janurary: 0, janauary: 0,
+  feb: 1, february: 1, febuary: 1, februrary: 1,
+  mar: 2, march: 2, maarch: 2,
+  apr: 3, april: 3, aprl: 3,
   may: 4,
   jun: 5, june: 5,
   jul: 6, july: 6,
-  aug: 7, august: 7,
-  sep: 8, sept: 8, september: 8,
-  oct: 9, october: 9,
-  nov: 10, november: 10,
-  dec: 11, december: 11,
+  aug: 7, august: 7, agust: 7, aguest: 7,
+  sep: 8, sept: 8, september: 8, setember: 8,
+  oct: 9, october: 9, octobar: 9,
+  nov: 10, november: 10, novmber: 10,
+  dec: 11, december: 11, dicember: 11,
 };
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -533,6 +533,15 @@ export function filterTasksByNaturalMonth(tasks = [], query = "") {
       };
     }
     const candidates = allMonths.filter((m) => m.endsWith(`-${mm}`));
+    if (candidates.length === 0) {
+      const defYear = explicitYear || new Date().getFullYear();
+      const key = `${defYear}-${mm}`;
+      return {
+        matchedLabel: formatMonthLabel(key),
+        monthKey: key,
+        filtered: tasks.filter((t) => t.monthKey === key),
+      };
+    }
     if (candidates.length === 1) {
       const key = candidates[0];
       return {
@@ -629,7 +638,7 @@ export function getSeniorTaskMonthWiseReport(tasks = [], query = "", tier = "sen
 
   if (matchedLabel) {
     if (!filtered.length) {
-      return `📅 **No ${meta.label}s found for ${matchedLabel}**.`;
+      return `📅 **${meta.label} Month-Wise Report — ${matchedLabel}**\n\n• ℹ️ **Status**: **0 ${meta.shortLabel} Tasks** recorded for **${matchedLabel}** in the live delegation sheet.\n• 💡 **Tip**: Select another month or review all recorded months.\n\n${buildTag(meta, "MONTHLY_EXCEL", dlScope)}`;
     }
     const sub = computeSeniorTaskAnalytics(filtered);
     const { overview, doersByCancelled, assignorsByCancelled, doers, workTypes, cancelledTasks } = sub;
@@ -708,7 +717,7 @@ export function getSeniorTaskCancelledReport(tasks = [], query = "", tier = "sen
   const dlScope = monthKey || "ALL";
 
   if (!scopeTasks.length) {
-    return `❌ **No ${meta.label} records found for ${scopeLabel}.**`;
+    return `❌ **${meta.label} Cancelled Tasks Report — ${scopeLabel}**\n\n• ℹ️ **Status**: **0 ${meta.shortLabel} Tasks** cancelled for **${scopeLabel}** in the live delegation sheet.\n\n${buildTag(meta, "CANCEL_EXCEL", dlScope)}`;
   }
 
   const analytics = computeSeniorTaskAnalytics(scopeTasks);
@@ -866,7 +875,7 @@ export function getSeniorTaskDoneReport(tasks = [], query = "", tier = "senior")
   const dlScope = monthKey || "ALL";
 
   if (!scopeTasks.length) {
-    return `✅ **No ${meta.label} records found for ${scopeLabel}.**`;
+    return `✅ **${meta.label} Completed (Done) Report — ${scopeLabel}**\n\n• ℹ️ **Status**: **0 ${meta.shortLabel} Tasks** marked as Done for **${scopeLabel}** in the live delegation sheet.\n\n${buildTag(meta, "DONE_EXCEL", dlScope)}`;
   }
 
   const analytics = computeSeniorTaskAnalytics(scopeTasks);
@@ -1898,6 +1907,416 @@ export async function exportSeniorTaskMonthlyExcel(inputTasks = null, scopeOrQue
   return saveWorkbookFile(wb, `${meta.filePrefix}_Monthly_Report${suffix}_${today}.xlsx`);
 }
 
+/**
+ * Delegation AI Report: Target Date Crossed & Actual Date Blank
+ * Reports how many employees (doers) have tasks where target date has passed and actual date is not filled.
+ */
+export function getDelegationTargetCrossedActualBlankReport(tasksOrOptions = [], query = "", tier = "senior", secondaryTasks = null) {
+  let seniorList = [];
+  let juniorList = [];
+  let rawQuery = query;
+  let activeTier = tier;
+
+  if (tasksOrOptions && !Array.isArray(tasksOrOptions) && typeof tasksOrOptions === "object") {
+    seniorList = tasksOrOptions.seniorTasks || [];
+    juniorList = tasksOrOptions.juniorTasks || [];
+    rawQuery = tasksOrOptions.query || query || "";
+    activeTier = tasksOrOptions.tier || tier || (juniorList.length ? "both" : "senior");
+  } else if (secondaryTasks && Array.isArray(secondaryTasks)) {
+    seniorList = tasksOrOptions || [];
+    juniorList = secondaryTasks || [];
+    activeTier = "both";
+  } else {
+    if (activeTier === "junior") {
+      juniorList = tasksOrOptions || [];
+    } else {
+      seniorList = tasksOrOptions || [];
+    }
+  }
+
+  const isCombined = activeTier === "both" || (seniorList.length > 0 && juniorList.length > 0);
+  const meta = getDelegationMeta(activeTier === "junior" ? "junior" : "senior");
+
+  // Tag tasks with their tier
+  const taggedSenior = seniorList.map((t) => ({ ...t, _tier: "Senior" }));
+  const taggedJunior = juniorList.map((t) => ({ ...t, _tier: "Junior" }));
+  const allTasks = isCombined ? [...taggedSenior, ...taggedJunior] : (activeTier === "junior" ? taggedJunior : taggedSenior);
+
+  if (!allTasks.length) return emptyDatasetMessage(activeTier === "junior" ? "junior" : "senior");
+
+  // Check for month filter in query
+  const { matchedLabel, monthKey, filtered } = filterTasksByNaturalMonth(allTasks, rawQuery);
+  const scopeTasks = matchedLabel ? filtered : allTasks;
+  const scopeLabel = matchedLabel || "All Time";
+  const dlScope = monthKey || "ALL";
+
+  const todayIst = toIstDateKey(new Date().toISOString());
+
+  // Filter: target date passed, actual date not filled, not cancelled
+  const overdueBlankTasks = scopeTasks.filter((t) => {
+    const isTargetCrossed = Boolean(
+      (t.targetDateKey && t.targetDateKey < todayIst) ||
+      (t.deadlineStatus && t.deadlineStatus.toLowerCase().includes("past"))
+    );
+    const isActualBlank = !t.actualDateKey || !t.actualDate || String(t.actualDate).trim() === "" || String(t.actualDate).trim() === "-";
+    const notCancelled = t.normStatus !== "CANCELLED";
+    return isTargetCrossed && isActualBlank && notCancelled;
+  });
+
+  overdueBlankTasks.forEach((t) => {
+    t._delayDays = getDaysBetweenKeys(t.targetDateKey, todayIst);
+  });
+
+  // Sort descending by delay
+  overdueBlankTasks.sort((a, b) => b._delayDays - a._delayDays);
+
+  if (overdueBlankTasks.length === 0) {
+    let emptyRes = `🚨 **Task Delegation: Target Date Crossed & Actual Date Blank Report (${scopeLabel})**\n\n`;
+    emptyRes += `• ✅ **Status**: **0 tasks** found where the target date has passed with a blank actual completion date for **${scopeLabel}**.\n`;
+    emptyRes += `• ℹ️ All tasks with committed deadlines in this scope have either been marked completed or have their actual dates recorded.\n\n`;
+    emptyRes += `━━━━━━━━━━━━━━━━━━━━\n`;
+    emptyRes += `[ACTION_CHIPS:Senior task status|👔 Senior Status;Junior task status|🧑‍💻 Junior Status;Month-wise overdue tasks report|🚨 Overdue Report]\n\n`;
+    const tag = isCombined
+      ? `[DOWNLOAD_DELEGATION_OVERDUE_BLANK_EXCEL:${dlScope}]`
+      : buildTag(meta, "OVERDUE_BLANK_EXCEL", dlScope);
+    emptyRes += tag;
+    return emptyRes;
+  }
+
+  // Aggregate by Employee / Doer
+  const doerMap = new Map();
+  overdueBlankTasks.forEach((t) => {
+    const dName = t.doer && t.doer !== "Unassigned" ? t.doer : "Unassigned";
+    if (!doerMap.has(dName)) {
+      doerMap.set(dName, {
+        name: dName,
+        tier: t._tier || (activeTier === "junior" ? "Junior" : "Senior"),
+        total: 0,
+        maxDelay: 0,
+        totalDelay: 0,
+        assignors: new Set(),
+        clients: new Set(),
+        workTypes: new Set(),
+        wipCount: 0,
+        pendingCount: 0,
+        blankCount: 0,
+        tasks: [],
+      });
+    }
+    const dObj = doerMap.get(dName);
+    dObj.total += 1;
+    dObj.maxDelay = Math.max(dObj.maxDelay, t._delayDays);
+    dObj.totalDelay += t._delayDays;
+    if (t.assignor && t.assignor !== "-") dObj.assignors.add(t.assignor);
+    if (t.clientName && t.clientName !== "-") dObj.clients.add(t.clientName);
+    if (t.workType) dObj.workTypes.add(t.workType);
+    if (t.normStatus === "WIP") dObj.wipCount += 1;
+    else if (t.normStatus === "PENDING") dObj.pendingCount += 1;
+    else dObj.blankCount += 1;
+    dObj.tasks.push(t);
+  });
+
+  // Aggregate by Assignor
+  const assignorMap = new Map();
+  overdueBlankTasks.forEach((t) => {
+    const aName = t.assignor && t.assignor !== "Unassigned" ? t.assignor : "Unassigned";
+    if (!assignorMap.has(aName)) {
+      assignorMap.set(aName, {
+        name: aName,
+        total: 0,
+        doers: new Set(),
+        maxDelay: 0,
+      });
+    }
+    const aObj = assignorMap.get(aName);
+    aObj.total += 1;
+    aObj.maxDelay = Math.max(aObj.maxDelay, t._delayDays);
+    if (t.doer) aObj.doers.add(t.doer);
+  });
+
+  const totalEmployees = doerMap.size;
+  const totalTasks = overdueBlankTasks.length;
+  const avgDelay = Math.round(overdueBlankTasks.reduce((sum, t) => sum + t._delayDays, 0) / (totalTasks || 1));
+  const maxDelay = overdueBlankTasks[0]?._delayDays || 0;
+
+  const seniorCount = overdueBlankTasks.filter((t) => t._tier === "Senior").length;
+  const juniorCount = overdueBlankTasks.filter((t) => t._tier === "Junior").length;
+
+  const titlePrefix = isCombined
+    ? "Task Delegation (Senior & Junior)"
+    : meta.label;
+
+  let res = `🚨 **${titlePrefix}: Target Date Crossed & Actual Date Blank Report (${scopeLabel})**\n\n`;
+  res += `• 👥 **Employees (Doers) with Blank Actual Date**: **${totalEmployees} employees** have tasks past target deadline without actual completion date filled.\n`;
+  res += `• 📊 **Total Overdue Blank Tasks**: **${totalTasks.toLocaleString("en-IN")} tasks**${isCombined ? ` (*Senior Tasks: ${seniorCount} | Junior Tasks: ${juniorCount}*)` : ""}\n`;
+  res += `• ⏱️ **Average Delay**: **${avgDelay} days past target** (Longest delay: **+${maxDelay} days**)\n`;
+  res += `• 👔 **Assignors Impacted**: **${assignorMap.size} managers / assignors**\n\n`;
+
+  // Section 1: Employee Accountability Ranking
+  res += `━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `👥 **1. Employee (Doer) Accountability Ranking (Who has NOT filled actual date):**\n`;
+  const sortedDoers = Array.from(doerMap.values()).sort((a, b) => b.total - a.total || b.maxDelay - a.maxDelay);
+  sortedDoers.slice(0, 15).forEach((d, idx) => {
+    const assignorStr = Array.from(d.assignors).slice(0, 3).join(", ") || "-";
+    const moreAssignors = d.assignors.size > 3 ? ` +${d.assignors.size - 3} more` : "";
+    const clientStr = Array.from(d.clients).slice(0, 3).join(", ") || "-";
+    const statusStr = [
+      d.wipCount > 0 ? `${d.wipCount} WIP` : null,
+      d.pendingCount > 0 ? `${d.pendingCount} Pending` : null,
+      d.blankCount > 0 ? `${d.blankCount} Blank Status` : null,
+    ].filter(Boolean).join(", ") || "Open";
+
+    res += `${idx + 1}. 👤 **${d.name}**${isCombined ? ` [${d.tier}]` : ""} — **${d.total} tasks** past target date without actual completion date (Max Delay: **+${d.maxDelay} days**)\n`;
+    res += `   • 👔 Assignors: ${assignorStr}${moreAssignors} | 📌 Status: ${statusStr} | 🏢 Clients: ${clientStr}\n`;
+  });
+
+  if (sortedDoers.length > 15) {
+    res += `• *...and ${sortedDoers.length - 15} more employees (see full downloadable Excel report below)*\n`;
+  }
+
+  // Section 2: Tasks by Assignor
+  res += `\n━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `👔 **2. Overdue Blank Tasks by Assignor (Delegated by):**\n`;
+  const sortedAssignors = Array.from(assignorMap.values()).sort((a, b) => b.total - a.total);
+  sortedAssignors.slice(0, 8).forEach((a, idx) => {
+    res += `${idx + 1}. 👔 **${a.name}** — **${a.total} tasks** past target date without actual date (across **${a.doers.size} employees** | Max delay: +${a.maxDelay}d)\n`;
+  });
+
+  // Section 3: Critical Overdue Tasks Register
+  res += `\n━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `📋 **3. Critical Overdue Tasks Register (Ranked by Delay Days):**\n`;
+  overdueBlankTasks.slice(0, 8).forEach((t, idx) => {
+    const desc = t.description.length > 60 ? `${t.description.slice(0, 58)}...` : t.description;
+    res += `${idx + 1}. **${t.uniqueId}**${isCombined ? ` [${t._tier}]` : ""} — 👤 **${t.doer}** (${t.clientName}) | Target: ${t.targetDateDisplay} | **+${t._delayDays} days overdue** (Actual: *Not Filled*) | *${desc}*\n`;
+  });
+
+  res += `\n━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `[ACTION_CHIPS:Senior overdue blank report|👔 Senior Report;Junior overdue blank report|🧑‍💻 Junior Report;Senior delegation overdue report|🚨 Senior Overdue;Junior delegation overdue report|🚨 Junior Overdue]\n\n`;
+
+  const downloadTag = isCombined
+    ? `[DOWNLOAD_DELEGATION_OVERDUE_BLANK_EXCEL:${dlScope}]`
+    : (activeTier === "junior" ? `[DOWNLOAD_JUNIOR_TASK_OVERDUE_BLANK_EXCEL:${dlScope}]` : `[DOWNLOAD_SENIOR_TASK_OVERDUE_BLANK_EXCEL:${dlScope}]`);
+
+  res += downloadTag;
+  return res;
+}
+
+/**
+ * Multi-Tab Excel Exporter for Delegation Tasks with Target Date Crossed & Blank Actual Date
+ */
+export async function exportDelegationTargetCrossedActualBlankExcel(inputTasks = null, scopeOrQuery = "ALL", tier = "senior", secondaryTasks = null) {
+  let seniorList = [];
+  let juniorList = [];
+  const today = new Date().toISOString().slice(0, 10);
+  const todayIst = toIstDateKey(new Date().toISOString());
+
+  const isAll = tier === "all" || tier === "both";
+
+  if (isAll) {
+    if (Array.isArray(inputTasks) && inputTasks.length) {
+      seniorList = inputTasks;
+    } else {
+      const sRes = await fetchDelegationTaskReport("senior");
+      seniorList = sRes.tasks || [];
+    }
+    if (Array.isArray(secondaryTasks) && secondaryTasks.length) {
+      juniorList = secondaryTasks;
+    } else {
+      const jRes = await fetchDelegationTaskReport("junior");
+      juniorList = jRes.tasks || [];
+    }
+  } else if (tier === "junior") {
+    if (Array.isArray(inputTasks) && inputTasks.length) {
+      juniorList = inputTasks;
+    } else {
+      const jRes = await fetchDelegationTaskReport("junior");
+      juniorList = jRes.tasks || [];
+    }
+  } else {
+    if (Array.isArray(inputTasks) && inputTasks.length) {
+      seniorList = inputTasks;
+    } else {
+      const sRes = await fetchDelegationTaskReport("senior");
+      seniorList = sRes.tasks || [];
+    }
+  }
+
+  const taggedSenior = seniorList.map((t) => ({ ...t, _tier: "Senior" }));
+  const taggedJunior = juniorList.map((t) => ({ ...t, _tier: "Junior" }));
+  const baseTasks = isAll ? [...taggedSenior, ...taggedJunior] : (tier === "junior" ? taggedJunior : taggedSenior);
+
+  const rawScope = String(scopeOrQuery || "").trim();
+  const { matchedLabel, filtered } = filterTasksByNaturalMonth(baseTasks, rawScope);
+  const scopeTasks = matchedLabel ? filtered : baseTasks;
+  const scopeLabel = matchedLabel || "All Time";
+
+  // Filter: target date passed, actual date not filled, not cancelled
+  const overdueBlankTasks = scopeTasks.filter((t) => {
+    const isTargetCrossed = Boolean(
+      (t.targetDateKey && t.targetDateKey < todayIst) ||
+      (t.deadlineStatus && t.deadlineStatus.toLowerCase().includes("past"))
+    );
+    const isActualBlank = !t.actualDateKey || !t.actualDate || String(t.actualDate).trim() === "" || String(t.actualDate).trim() === "-";
+    const notCancelled = t.normStatus !== "CANCELLED";
+    return isTargetCrossed && isActualBlank && notCancelled;
+  });
+
+  overdueBlankTasks.forEach((t) => {
+    t._delayDays = getDaysBetweenKeys(t.targetDateKey, todayIst);
+  });
+  overdueBlankTasks.sort((a, b) => b._delayDays - a._delayDays);
+
+  const doerMap = new Map();
+  const assignorMap = new Map();
+
+  overdueBlankTasks.forEach((t) => {
+    const dName = t.doer || "Unassigned";
+    if (!doerMap.has(dName)) {
+      doerMap.set(dName, {
+        name: dName,
+        tier: t._tier || (tier === "junior" ? "Junior" : "Senior"),
+        total: 0,
+        maxDelay: 0,
+        totalDelay: 0,
+        wip: 0,
+        pending: 0,
+        blank: 0,
+        assignors: new Set(),
+        clients: new Set(),
+      });
+    }
+    const d = doerMap.get(dName);
+    d.total += 1;
+    d.maxDelay = Math.max(d.maxDelay, t._delayDays);
+    d.totalDelay += t._delayDays;
+    if (t.normStatus === "WIP") d.wip += 1;
+    else if (t.normStatus === "PENDING") d.pending += 1;
+    else d.blank += 1;
+    if (t.assignor) d.assignors.add(t.assignor);
+    if (t.clientName && t.clientName !== "-") d.clients.add(t.clientName);
+
+    const aName = t.assignor || "Unassigned";
+    if (!assignorMap.has(aName)) {
+      assignorMap.set(aName, {
+        name: aName,
+        total: 0,
+        doers: new Set(),
+        maxDelay: 0,
+      });
+    }
+    const a = assignorMap.get(aName);
+    a.total += 1;
+    a.maxDelay = Math.max(a.maxDelay, t._delayDays);
+    if (t.doer) a.doers.add(t.doer);
+  });
+
+  const wb = new ExcelJS.Workbook();
+  const sheetSub = `Delegation Target Crossed & Actual Blank (${scopeLabel})`;
+
+  // Tab 1: Executive Summary
+  appendStyledSheet(
+    wb,
+    "Executive Summary",
+    [
+      { Metric: "Report", Value: "Task Delegation: Target Date Crossed & Actual Date Blank Audit" },
+      { Metric: "Dataset Scope", Value: isAll ? "Senior & Junior Delegation Combined" : (tier === "junior" ? "Junior Delegation" : "Senior Delegation") },
+      { Metric: "Timeline Scope", Value: scopeLabel },
+      { Metric: "Total Overdue Tasks (Blank Actual Date)", Value: overdueBlankTasks.length },
+      { Metric: "Total Accountable Employees (Doers)", Value: doerMap.size },
+      { Metric: "Total Assignors Impacted", Value: assignorMap.size },
+      ...(isAll ? [
+        { Metric: "Senior Tasks with Blank Actual", Value: overdueBlankTasks.filter(t => t._tier === "Senior").length },
+        { Metric: "Junior Tasks with Blank Actual", Value: overdueBlankTasks.filter(t => t._tier === "Junior").length },
+      ] : []),
+      { Metric: "Average Overdue Delay", Value: `${Math.round(overdueBlankTasks.reduce((s, t) => s + t._delayDays, 0) / (overdueBlankTasks.length || 1))} days` },
+      { Metric: "Longest Overdue Delay", Value: `+${overdueBlankTasks[0]?._delayDays || 0} days` },
+      { Metric: "Audit Generation Timestamp", Value: new Date().toLocaleString("en-IN") },
+    ],
+    [38, 48],
+    "991B1B",
+    "1F2937",
+    sheetSub
+  );
+
+  // Tab 2: Employee Accountability Scorecard
+  appendStyledSheet(
+    wb,
+    "Employee Accountability",
+    Array.from(doerMap.values())
+      .sort((a, b) => b.total - a.total || b.maxDelay - a.maxDelay)
+      .map((d, idx) => ({
+        Rank: idx + 1,
+        "Employee Name (Doer)": d.name,
+        ...(isAll ? { Tier: d.tier } : {}),
+        "Overdue Blank Tasks": d.total,
+        "Max Delay (Days Past Target)": `+${d.maxDelay} days`,
+        "Avg Delay (Days)": `${Math.round(d.totalDelay / (d.total || 1))} days`,
+        "WIP Tasks": d.wip,
+        "Pending Tasks": d.pending,
+        "Blank Status Tasks": d.blank,
+        "Assignors Count": d.assignors.size,
+        "Key Clients": Array.from(d.clients).slice(0, 4).join(", ") || "-",
+      })),
+    [8, 26, ...(isAll ? [12] : []), 18, 18, 16, 12, 14, 16, 14, 32],
+    "991B1B",
+    "1F2937",
+    sheetSub
+  );
+
+  // Tab 3: Assignor Breakdown
+  appendStyledSheet(
+    wb,
+    "Assignor Breakdown",
+    Array.from(assignorMap.values())
+      .sort((a, b) => b.total - a.total)
+      .map((a, idx) => ({
+        Rank: idx + 1,
+        "Assignor Name": a.name,
+        "Overdue Blank Tasks Delegated": a.total,
+        "Accountable Employees (Doers)": a.doers.size,
+        "Max Overdue Delay (Days)": `+${a.maxDelay} days`,
+      })),
+    [8, 28, 22, 22, 20],
+    "991B1B",
+    "1F2937",
+    sheetSub
+  );
+
+  // Tab 4: Overdue Tasks Register
+  appendStyledSheet(
+    wb,
+    "Overdue Tasks Register",
+    overdueBlankTasks.map((t, idx) => ({
+      "Sr.": idx + 1,
+      "Unique ID": t.uniqueId,
+      ...(isAll ? { Tier: t._tier } : {}),
+      "Employee (Doer)": t.doer,
+      "Assignor Name": t.assignor,
+      "Type of Work": t.workType,
+      "Group Name": t.groupName,
+      "Client Name": t.clientName,
+      "Task Description": t.description,
+      "Target Date": t.targetDateDisplay,
+      "Actual Completion Date": "NOT FILLED (BLANK)",
+      "Days Past Target": `+${t._delayDays} days overdue`,
+      "Status": t.rawStatus,
+      "Remark": t.remark,
+    })),
+    [6, 14, ...(isAll ? [10] : []), 24, 24, 20, 22, 28, 45, 14, 20, 18, 12, 28],
+    "991B1B",
+    "1F2937",
+    sheetSub
+  );
+
+  const filePrefix = isAll ? "AJC_Delegation" : (tier === "junior" ? "AJC_Junior_Task" : "AJC_Senior_Task");
+  return saveWorkbookFile(wb, `${filePrefix}_Target_Crossed_Actual_Blank_${today}.xlsx`);
+}
+
+export const exportSeniorTaskOverdueBlankExcel = (inputTasks = null, scopeOrQuery = "ALL") =>
+  exportDelegationTargetCrossedActualBlankExcel(inputTasks, scopeOrQuery, "senior");
+export const exportJuniorTaskOverdueBlankExcel = (inputTasks = null, scopeOrQuery = "ALL") =>
+  exportDelegationTargetCrossedActualBlankExcel(inputTasks, scopeOrQuery, "junior");
+
 export const exportJuniorTaskMasterExcel = (inputTasks = null) => exportSeniorTaskMasterExcel(inputTasks, "junior");
 export const exportJuniorTaskCancelledExcel = (inputTasks = null, scopeOrQuery = "ALL") =>
   exportSeniorTaskCancelledExcel(inputTasks, scopeOrQuery, "junior");
@@ -1907,3 +2326,4 @@ export const exportJuniorTaskDoneExcel = (inputTasks = null, scopeOrQuery = "ALL
   exportSeniorTaskDoneExcel(inputTasks, scopeOrQuery, "junior");
 export const exportJuniorTaskMonthlyExcel = (inputTasks = null, scopeOrQuery = "ALL") =>
   exportSeniorTaskMonthlyExcel(inputTasks, scopeOrQuery, "junior");
+

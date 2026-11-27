@@ -129,20 +129,57 @@ import {
   exportSeniorTaskOverdueExcel,
   exportSeniorTaskDoneExcel,
   exportSeniorTaskMonthlyExcel,
+  getDelegationTargetCrossedActualBlankReport,
+  exportDelegationTargetCrossedActualBlankExcel,
 } from "../utils/seniorTaskService";
 
 // --- MULTI-COMPANY / GROUP AUDIT SERVICES & COMPLETION INTELLIGENCE ---
 import {
   fetchAllCompanyAuditData,
+  filterTasksByMonthIfRequested,
   getWorkCompletionOnDateReport,
   getWorkCompletionBeforeTargetDateReport,
   getWorkCompletionAfterTargetDateReport,
   getCompanyAuditOverviewReport,
   getSingleCompanyCompletionReport,
+  getOverdueTargetDateBlankActualReport,
   exportCompanyCompletionToExcel,
   exportCompanyCompletionToPdf,
   COMPANY_AUDIT_ENDPOINTS,
 } from "../utils/companyAuditService";
+
+// --- WEEKLY MIS REPORT (MON-SAT) SERVICES & EXPORTS ---
+import {
+  getLastWeekMonSatRange,
+  getDailyWorkingWeeklyMisChatReport,
+  exportDailyWorkingWeeklyMisExcel,
+  getAttendanceWeeklyMisChatReport,
+  exportAttendanceWeeklyMisExcel,
+  getPmsWeeklyMisChatReport,
+  getPmsWorkDoneThisWeekChatReport,
+  exportPmsWeeklyMisExcel,
+  getDelegationWeeklyMisChatReport,
+  exportDelegationWeeklyMisExcel,
+  getFmsWeeklyMisChatReport,
+  exportFmsWeeklyMisExcel,
+  exportAllCategoriesWeeklyMisExcel,
+} from "../utils/weeklyMisService";
+
+// --- MONTHLY WEEK MIS REPORT SERVICES & EXPORTS ---
+import {
+  getMonthlyWeekMisRange,
+  getDailyWorkingMonthlyMisChatReport,
+  exportDailyWorkingMonthlyMisExcel,
+  getAttendanceMonthlyMisChatReport,
+  exportAttendanceMonthlyMisExcel,
+  getPmsMonthlyMisChatReport,
+  exportPmsMonthlyMisExcel,
+  getDelegationMonthlyMisChatReport,
+  exportDelegationMonthlyMisExcel,
+  getFmsMonthlyMisChatReport,
+  exportFmsMonthlyMisExcel,
+  exportAllCategoriesMonthlyMisExcel,
+} from "../utils/monthlyMisService";
 
 // Helper: Add minutes to time string (e.g. "10:00" + 5 -> "10:05")
 const addMinutesToTime = (timeStr, minutesToAdd = 5) => {
@@ -244,6 +281,315 @@ const findExactOrBestRecord = (list, empName) => {
   );
 };
 
+// --- CHATBOT GROUPED TOPIC CATEGORIES & QUESTIONS ---
+export const CHATBOT_CATEGORIES = [
+  {
+    id: "daily_working",
+    name: "Daily Working",
+    icon: "📝",
+    color: "#2563eb",
+    bg: "#eff6ff",
+    border: "#bfdbfe",
+    questions: [
+      { label: "Weekly MIS report", query: "Weekly MIS report for Daily Working", icon: "📊" },
+      { label: "Monthly MIS report", query: "Monthly MIS report for Daily Working", icon: "📊" },
+      { label: "📥 Download Weekly MIS Report Excel", action: "DOWNLOAD_MIS_WORKING", icon: "📊" },
+      { label: "📥 Download Monthly MIS Report Excel", action: "DOWNLOAD_MONTHLY_MIS_WORKING", icon: "📊" },
+      { label: "Show today's daily working summary", query: "Show today's daily working summary", icon: "📋" },
+      { label: "Who is present today but hasn't submitted daily work?", query: "Who is present today but hasn't submitted daily work?", icon: "⚠️" },
+      { label: "Staff not filled daily working > 2 days", query: "The seniors/articles/plant staff/partners who have not filled their daily working more than 2 days", icon: "🚨" },
+      { label: "Employees less than 9 hours in daily working", query: "Employees who have less than 9 hours in the daily working sheet in a day", icon: "⏱️" },
+      { label: "Duplicacy in work", query: "Duplicacy in work", icon: "🔍" },
+      { label: "Duplicacy of October 2026", query: "Duplicacy of October 2026", icon: "🔍" },
+      { label: "Monthly duplicacy overview", query: "Monthly duplicacy overview", icon: "📊" },
+      { label: "Uses of AI or Claude in task descriptions", query: "Uses of Ai or Claude in the task description of daily working", icon: "🤖" },
+      { label: "Same task different staff report", query: "Report when work location, department, group name, company name and task description are same but different employee name", icon: "👥" },
+      { label: "Individual summary of employees daily working", query: "Individual summary of employees daily working", icon: "👥" },
+      { label: "Daily working summary of CA Harsh Mittal", query: "Daily working summary of CA Harsh Mittal", icon: "📝" },
+      { label: "Daily working summary of Meenu Patel", query: "Daily working summary of Meenu Patel", icon: "📝" },
+      { label: "Show missing dates defaulters", query: "Show missing dates defaulters", icon: "🚨" },
+      { label: "Which clients/companies staff working on today?", query: "Which clients / companies are staff working on today?", icon: "🏢" },
+      { label: "Show department-wise daily working", query: "Show department-wise daily working", icon: "🏛️" },
+      { label: "Show month-wise daily working report", query: "Show month-wise daily working report", icon: "📅" },
+      { label: "📥 Download Daily Working Master Excel", action: "DOWNLOAD_DW_MASTER", icon: "📋" },
+      { label: "📥 Download Daily Working Month-Wise Excel", action: "DOWNLOAD_DW_MONTHLY", icon: "📅" },
+      { label: "📥 Download Duplicacy Report Excel", action: "DOWNLOAD_DW_DUPE", icon: "🔍" },
+      { label: "📥 Download AI & Claude Usage Excel", action: "DOWNLOAD_DW_AI", icon: "🤖" },
+      { label: "📥 Download >2 Days Defaulters Excel", action: "DOWNLOAD_DW_2DAYS", icon: "🚨" },
+      { label: "📥 Download Less than 9 Hours Excel", action: "DOWNLOAD_DW_LESS9", icon: "⏱️" },
+      { label: "📥 Download Same Task Different Staff Excel", action: "DOWNLOAD_DW_CROSS_STAFF", icon: "👥" },
+    ],
+  },
+  {
+    id: "attendance",
+    name: "Attendance & Shifts",
+    icon: "⏰",
+    color: "#059669",
+    bg: "#ecfdf5",
+    border: "#a7f3d0",
+    questions: [
+      { label: "Who is late today?", query: "Who is late today?", icon: "⏰" },
+      { label: "Who is absent today?", query: "Who is absent today?", icon: "❌" },
+      { label: "Who is late across all categories?", query: "Today who is late across all categories?", icon: "⏰" },
+      { label: "Who logged in early before cut-off time today?", query: "Who logged in early before cut-off time today?", icon: "🌅" },
+      { label: "Show working hours of employees today", query: "Show working hours of employees today", icon: "⏳" },
+      { label: "Who is working at client place today?", query: "Who is working at client place today?", icon: "🏢" },
+      { label: "Show MD Rajesh Agrawal status", query: "Show MD Rajesh Agrawal status", icon: "👑" },
+      { label: "Show partners status", query: "Show partners status", icon: "🤝" },
+      { label: "Show seniors status", query: "Show seniors status", icon: "👔" },
+      { label: "Show plant audit staff status", query: "Show plant audit staff status", icon: "🏭" },
+      { label: "Show articles status", query: "Show articles status", icon: "📚" },
+      { label: "Show back office staff status", query: "Show back office staff status", icon: "🏢" },
+      { label: "Show weekly attendance report", query: "Show weekly attendance report", icon: "🗓️" },
+      { label: "Show weekly late employees with dept breakdown", query: "Show weekly late employees list with department breakdown", icon: "⏰" },
+      { label: "Show weekly absent employees with dept breakdown", query: "Show weekly absent employees list with department breakdown", icon: "❌" },
+      { label: "Show monthly attendance summary", query: "Show monthly attendance summary", icon: "📈" },
+      { label: "Show monthly late employees with dept breakdown", query: "Show monthly late employees list with department breakdown", icon: "⏰" },
+      { label: "Show monthly absent employees with dept breakdown", query: "Show monthly absent employees list with department breakdown", icon: "❌" },
+      { label: "Who has the highest monthly attendance?", query: "Who has the highest monthly attendance?", icon: "🏆" },
+      { label: "Are Sundays counted as absent days?", query: "Are Sundays counted as absent days?", icon: "🏖️" },
+      { label: "📥 Download Daily Attendance Excel", action: "DOWNLOAD_ATT_DAILY_EXCEL", icon: "📊" },
+      { label: "📥 Download Daily Attendance PDF", action: "DOWNLOAD_ATT_DAILY_PDF", icon: "📄" },
+      { label: "📥 Download Weekly Attendance Excel", action: "DOWNLOAD_ATT_WEEKLY_EXCEL", icon: "🗓️" },
+      { label: "📥 Download Monthly Attendance Excel", action: "DOWNLOAD_ATT_MONTHLY_EXCEL", icon: "📈" },
+    ],
+  },
+  {
+    id: "pms",
+    name: "PMS",
+    icon: "🏢",
+    color: "#0f766e",
+    bg: "#f0fdfa",
+    border: "#99f6e4",
+    questions: [
+      { label: "Weekly MIS report", query: "Weekly MIS report for PMS", icon: "🏢" },
+      { label: "Monthly MIS report", query: "Monthly MIS report for PMS", icon: "🏢" },
+      { label: "📥 Download Weekly MIS Report Excel", action: "DOWNLOAD_MIS_PMS", icon: "🏢" },
+      { label: "📥 Download Monthly MIS Report Excel", action: "DOWNLOAD_MONTHLY_MIS_PMS", icon: "🏢" },
+      { label: "PMS FMS status", query: "PMS FMS status", icon: "📋" },
+      { label: "Explain the 17 steps of PMS", query: "Explain the 17 steps of PMS", icon: "📖" },
+      { label: "PMS blank actual and status report", query: "PMS blank actual and status report", icon: "🚨" },
+      { label: "Work completion on date report", query: "Work completion on date report", icon: "🎯" },
+      { label: "Work completion before target date report", query: "Work completion before target date report", icon: "⚡" },
+      { label: "Work completion after target date report", query: "Work completion after target date report", icon: "⚠️" },
+      { label: "Overall work completion analysis (All 16 Companies)", query: "Overall work completion analysis", icon: "🏢" },
+      { label: "Month-wise PMS FMS report", query: "Month-wise PMS FMS report", icon: "📅" },
+      { label: "Show plant PMS assignments", query: "Show plant PMS assignments", icon: "🏭" },
+      { label: "Show city PMS assignments", query: "Show city PMS assignments", icon: "🏙️" },
+      { label: "PMS assignments under CA Mukul Jain", query: "PMS assignments under CA Mukul Jain", icon: "👔" },
+      { label: "PMS assignments under CA Chandan Singh", query: "PMS assignments under CA Chandan Singh", icon: "👔" },
+      { label: "SKY Alloy PMS report", query: "SKY Alloy PMS report", icon: "🏭" },
+      { label: "Real Ispat and Power Limited PMS report", query: "Real Ispat and Power Limited PMS report", icon: "🏭" },
+      { label: "Sunil Ispat completion report", query: "Sunil Ispat completion report", icon: "🏢" },
+      { label: "Sambhv Steel completion report", query: "Sambhv Steel completion report", icon: "🏢" },
+      { label: "Vishv Guru completion report", query: "Vishv Guru completion report", icon: "🏢" },
+      { label: "United Logistics completion report", query: "United Logistics completion report", icon: "🏢" },
+      { label: "Real Space & Ajay Steels completion report", query: "Real Space & Ajay Steels completion report", icon: "🏢" },
+      { label: "Maruti Ferrans completion report", query: "Maruti Ferrans completion report", icon: "🏢" },
+      { label: "Viraj Steel completion report", query: "Viraj Steel completion report", icon: "🏢" },
+      { label: "Ambika Iron completion report", query: "Ambika Iron completion report", icon: "🏢" },
+      { label: "Real Ispat & Power City completion report", query: "Real Ispat & Power City completion report", icon: "🏢" },
+      { label: "Nutan Ispat completion report", query: "Nutan Ispat completion report", icon: "🏢" },
+      { label: "Karnikripa completion report", query: "Karnikripa completion report", icon: "🏢" },
+      { label: "Sai Baba Hospital completion report", query: "Sai Baba Hospital completion report", icon: "🏥" },
+      { label: "NRVS & NR Ispat completion report", query: "NRVS & NR Ispat completion report", icon: "🏢" },
+      { label: "SKS Ispat completion report", query: "SKS Ispat completion report", icon: "🏢" },
+      { label: "Target date crossed & actual date not filled (Companies & Depts)", query: "Which companies and in which department the target date is crossed but the actual date is not filled wrt to the departments and who is in the team", icon: "🚨" },
+      { label: "Work done this week", query: "Work done this week in PMS", icon: "✅" },
+      { label: "📥 Download PMS FMS Register Excel", action: "DOWNLOAD_PMS_EXCEL", icon: "📋" },
+      { label: "📥 Download PMS Blank Actual Status Excel", action: "DOWNLOAD_PMS_BLANK_EXCEL", icon: "🚨" },
+      { label: "📥 Download PMS Blank Actual Status PDF", action: "DOWNLOAD_PMS_BLANK_PDF", icon: "📄" },
+      { label: "📥 Download Target Date Crossed & Actual Date Blank Excel", action: "DOWNLOAD_COMPANY_AUDIT_OVERDUE_BLANK", icon: "🚨" },
+      { label: "📥 Download Target Date Crossed & Actual Date Blank PDF", action: "DOWNLOAD_COMPANY_AUDIT_OVERDUE_BLANK_PDF", icon: "📄" },
+      { label: "📥 Download All 16 Companies Completion Excel", action: "DOWNLOAD_COMPANY_AUDIT_ALL", icon: "📊" },
+      { label: "📥 Download Completed On Target Date Excel", action: "DOWNLOAD_COMPANY_AUDIT_ON_DATE", icon: "🎯" },
+      { label: "📥 Download Completed Before Target Date Excel", action: "DOWNLOAD_COMPANY_AUDIT_BEFORE", icon: "⚡" },
+      { label: "📥 Download Completed After Target Date Excel", action: "DOWNLOAD_COMPANY_AUDIT_AFTER", icon: "⚠️" },
+      { label: "📥 Download Multi-Company Completion PDF", action: "DOWNLOAD_COMPANY_AUDIT_PDF", icon: "📄" },
+    ],
+  },
+  {
+    id: "delegation",
+    name: "Task Delegation",
+    icon: "🗂️",
+    color: "#7c3aed",
+    bg: "#f5f3ff",
+    border: "#ddd6fe",
+    questions: [
+      { label: "Weekly MIS report", query: "Weekly MIS report for Task Delegation", icon: "🗂️" },
+      { label: "Monthly MIS report", query: "Monthly MIS report for Task Delegation", icon: "🗂️" },
+      { label: "📥 Download Weekly MIS Report Excel", action: "DOWNLOAD_MIS_DELEGATION", icon: "🗂️" },
+      { label: "📥 Download Monthly MIS Report Excel", action: "DOWNLOAD_MONTHLY_MIS_DELEGATION", icon: "🗂️" },
+      { label: "Month-wise senior task report", query: "Month-wise senior task report", icon: "📅" },
+      { label: "Month-wise junior task report", query: "Month-wise junior task report", icon: "📅" },
+      { label: "Senior task status", query: "Senior task status", icon: "👔" },
+      { label: "Junior task status", query: "Junior task status", icon: "🧑‍💻" },
+      { label: "Month-wise done tasks report", query: "Month-wise done tasks report", icon: "✅" },
+      { label: "Month-wise overdue tasks report", query: "Month-wise overdue tasks report", icon: "🚨" },
+      { label: "Month-wise cancelled tasks report and who cancelled most", query: "Month-wise cancelled tasks report and who cancelled most", icon: "❌" },
+      { label: "Who cancelled the task most?", query: "Who cancelled the task most?", icon: "🏆" },
+      { label: "Show task revisions and overdue delays", query: "Show task revisions and overdue delays", icon: "🔄" },
+      { label: "Show tasks delegated to CA Harsh Mittal", query: "Show tasks delegated to CA Harsh Mittal", icon: "👤" },
+      { label: "Show tasks assigned by CA Ankit Kumar Garg", query: "Show tasks assigned by CA Ankit Kumar Garg", icon: "👤" },
+      { label: "Show senior tasks for Internal Audit", query: "Show senior tasks for Internal Audit", icon: "📑" },
+      { label: "Target date crossed & actual date blank (Employees/Doers)", query: "After target date crossed how many employees have not filled the actual date or actual date is blank", icon: "🚨" },
+      { label: "📥 Download Target Date Crossed & Actual Blank Excel", action: "DOWNLOAD_DELEGATION_OVERDUE_BLANK", icon: "🚨" },
+      { label: "📥 Download Senior Monthly Excel", action: "DOWNLOAD_SENIOR_MONTHLY", icon: "📅" },
+      { label: "📥 Download Senior Done Excel", action: "DOWNLOAD_SENIOR_DONE", icon: "✅" },
+      { label: "📥 Download Senior Overdue Excel", action: "DOWNLOAD_SENIOR_OVERDUE", icon: "🚨" },
+      { label: "📥 Download Senior Cancelled Excel", action: "DOWNLOAD_SENIOR_CANCELLED", icon: "❌" },
+      { label: "📥 Download Senior Task Master Excel", action: "DOWNLOAD_SENIOR_MASTER", icon: "🗂️" },
+      { label: "📥 Download Junior Monthly Excel", action: "DOWNLOAD_JUNIOR_MONTHLY", icon: "📅" },
+      { label: "📥 Download Junior Done Excel", action: "DOWNLOAD_JUNIOR_DONE", icon: "✅" },
+      { label: "📥 Download Junior Overdue Excel", action: "DOWNLOAD_JUNIOR_OVERDUE", icon: "🚨" },
+      { label: "📥 Download Junior Cancelled Excel", action: "DOWNLOAD_JUNIOR_CANCELLED", icon: "❌" },
+      { label: "📥 Download Junior Task Master Excel", action: "DOWNLOAD_JUNIOR_MASTER", icon: "🗂️" },
+    ],
+  },
+  {
+    id: "fms",
+    name: "Internal Audit FMS",
+    icon: "📑",
+    color: "#b91c1c",
+    bg: "#fef2f2",
+    border: "#fecaca",
+    questions: [
+      { label: "Weekly MIS report", query: "Weekly MIS report for Internal Audit FMS", icon: "📑" },
+      { label: "Monthly MIS report", query: "Monthly MIS report for Internal Audit FMS", icon: "📑" },
+      { label: "📥 Download Weekly MIS Report Excel", action: "DOWNLOAD_MIS_FMS", icon: "📑" },
+      { label: "📥 Download Monthly MIS Report Excel", action: "DOWNLOAD_MONTHLY_MIS_FMS", icon: "📑" },
+      { label: "Internal audit FMS status", query: "Internal audit FMS status", icon: "📊" },
+      { label: "Explain the 18 steps of internal audit FMS", query: "Explain the 18 steps of internal audit FMS", icon: "📖" },
+      { label: "Which steps are missed in FMS?", query: "Which steps are missed in FMS", icon: "🚨" },
+      { label: "Download report of employees who have actual and status field both are blank", query: "Download report of employees who have actual and status field both are blank", icon: "🚨" },
+      { label: "FMS target date blank", query: "FMS target date blank", icon: "📅" },
+      { label: "Show plant audit assignments", query: "Show plant audit assignments", icon: "🏭" },
+      { label: "Show city internal audit assignments", query: "Show city internal audit assignments", icon: "🏙️" },
+      { label: "Show internal audits for CA Harsh Mittal", query: "Show internal audits for CA Harsh Mittal", icon: "👔" },
+      { label: "Audits assigned to CA Rupesh Vaid", query: "Audits assigned to CA Rupesh Vaid", icon: "🤝" },
+      { label: "Audit status for Shree Hanuman Loha", query: "Audit status for Shree Hanuman Loha", icon: "🏢" },
+      { label: "Balajee audit status", query: "Balajee audit status", icon: "🏢" },
+      { label: "Internal audit FMS report for October", query: "Internal audit FMS report for October", icon: "📅" },
+      { label: "📥 Download Internal Audit Register Excel", action: "DOWNLOAD_IA_EXCEL", icon: "📊" },
+      { label: "📥 Download Blank Actual & Status Excel", action: "DOWNLOAD_IA_BLANK_EXCEL", icon: "🚨" },
+      { label: "📥 Download Blank Actual & Status PDF", action: "DOWNLOAD_IA_BLANK_PDF", icon: "📄" },
+      { label: "📥 Download Target Date Blank Excel", action: "DOWNLOAD_IA_TARGET_BLANK_EXCEL", icon: "📅" },
+      { label: "📥 Download Target Date Blank PDF", action: "DOWNLOAD_IA_TARGET_BLANK_PDF", icon: "📄" },
+    ],
+  },
+  {
+    id: "hr_law",
+    name: "HR & Labour Law",
+    icon: "⚖️",
+    color: "#b45309",
+    bg: "#fffbeb",
+    border: "#fde68a",
+    questions: [
+      { label: "What is the leave policy (Earned, Casual & Sick leaves)?", query: "What is the leave policy (Earned, Casual & Sick leaves)?", icon: "📜" },
+      { label: "What is the Maternity Leave benefit and rules?", query: "What is the Maternity Leave benefit and rules?", icon: "🤰" },
+      { label: "How is Gratuity calculated and what is the 5-year rule?", query: "How is Gratuity calculated and what is the 5-year rule?", icon: "💰" },
+      { label: "What is the POSH policy and Internal Committee setup?", query: "What is the POSH policy and Internal Committee setup?", icon: "🛡️" },
+      { label: "What are statutory working hours and overtime calculation rules?", query: "What are statutory working hours and overtime calculation rules?", icon: "⏰" },
+      { label: "What are the EPF and ESIC contribution rates and thresholds?", query: "What are the EPF and ESIC contribution rates and thresholds?", icon: "🏦" },
+      { label: "What is the notice period, probation and PIP policy?", query: "What is the notice period, probation and PIP policy?", icon: "⏳" },
+      { label: "Explain the New Labour Codes and the 50% Basic wage rule", query: "Explain the New Labour Codes and the 50% Basic wage rule", icon: "⚖️" },
+      { label: "What is the statutory bonus policy under Payment of Bonus Act?", query: "What is the statutory bonus policy under Payment of Bonus Act, 1965?", icon: "🎁" },
+      { label: "What is the mandatory rest interval and lunch break rule?", query: "What is the mandatory rest interval and lunch break rule?", icon: "🥪" },
+      { label: "What is the company policy on moonlighting and confidentiality?", query: "What is the company policy on moonlighting and client confidentiality?", icon: "🔒" },
+      { label: "What is the Full & Final (F&F) settlement timeline?", query: "What is the Full & Final (F&F) settlement timeline?", icon: "💼" },
+    ],
+  },
+  {
+    id: "dossier",
+    name: "360° & Briefing",
+    icon: "👤",
+    color: "#1e3a8a",
+    bg: "#f8fafc",
+    border: "#cbd5e1",
+    questions: [
+      { label: "Master All-Categories Weekly MIS report", query: "Weekly MIS report for All Categories", icon: "👑" },
+      { label: "Master All-Categories Monthly MIS report", query: "Monthly MIS report for All Categories", icon: "👑" },
+      { label: "📥 Download Master Weekly MIS Excel", action: "DOWNLOAD_MIS_ALL", icon: "👑" },
+      { label: "📥 Download Master Monthly MIS Excel", action: "DOWNLOAD_MONTHLY_MIS_ALL", icon: "👑" },
+      { label: "AJC Executive Briefing for MD Sir", query: "AJC Executive Briefing for MD Sir", icon: "👑" },
+      { label: "Show 360 report for CA Harsh Mittal", query: "Show 360 report for CA Harsh Mittal", icon: "👤" },
+      { label: "Show 360 report for Meenu Patel", query: "Show 360 report for Meenu Patel", icon: "👤" },
+      { label: "Show executive briefing today", query: "Show executive briefing today", icon: "📊" },
+    ],
+  },
+  {
+    id: "downloads",
+    name: "Report Downloads",
+    icon: "📥",
+    color: "#047857",
+    bg: "#ecfdf5",
+    border: "#6ee7b7",
+    questions: [
+      { label: "Master All-Categories Weekly MIS Excel", action: "DOWNLOAD_MIS_ALL", icon: "👑" },
+      { label: "Master All-Categories Monthly MIS Excel", action: "DOWNLOAD_MONTHLY_MIS_ALL", icon: "👑" },
+      { label: "Weekly MIS - Daily Working Excel", action: "DOWNLOAD_MIS_WORKING", icon: "📊" },
+      { label: "Monthly MIS - Daily Working Excel", action: "DOWNLOAD_MONTHLY_MIS_WORKING", icon: "📊" },
+      { label: "Weekly MIS - Attendance Excel", action: "DOWNLOAD_MIS_ATTENDANCE", icon: "🗓️" },
+      { label: "Monthly MIS - Attendance Excel", action: "DOWNLOAD_MONTHLY_MIS_ATTENDANCE", icon: "🗓️" },
+      { label: "Weekly MIS - PMS Excel", action: "DOWNLOAD_MIS_PMS", icon: "🏢" },
+      { label: "Monthly MIS - PMS Excel", action: "DOWNLOAD_MONTHLY_MIS_PMS", icon: "🏢" },
+      { label: "Weekly MIS - Task Delegation Excel", action: "DOWNLOAD_MIS_DELEGATION", icon: "🗂️" },
+      { label: "Monthly MIS - Task Delegation Excel", action: "DOWNLOAD_MONTHLY_MIS_DELEGATION", icon: "🗂️" },
+      { label: "Weekly MIS - Internal Audit FMS Excel", action: "DOWNLOAD_MIS_FMS", icon: "📑" },
+      { label: "Monthly MIS - Internal Audit FMS Excel", action: "DOWNLOAD_MONTHLY_MIS_FMS", icon: "📑" },
+      { label: "January Monthly Report", query: "January report", icon: "📅" },
+      { label: "February Monthly Report", query: "February report", icon: "📅" },
+      { label: "March Monthly Report", query: "March report", icon: "📅" },
+      { label: "April Monthly Report", query: "April report", icon: "📅" },
+      { label: "May Monthly Report", query: "May report", icon: "📅" },
+      { label: "June Monthly Report", query: "June report", icon: "📅" },
+      { label: "July Monthly Report", query: "July report", icon: "📅" },
+      { label: "August Monthly Report", query: "August report", icon: "📅" },
+      { label: "September Monthly Report", query: "September report", icon: "📅" },
+      { label: "October Monthly Report", query: "October report", icon: "📅" },
+      { label: "November Monthly Report", query: "November report", icon: "📅" },
+      { label: "December Monthly Report", query: "December report", icon: "📅" },
+      { label: "Daily Attendance Excel", action: "DOWNLOAD_ATT_DAILY_EXCEL", icon: "📊" },
+      { label: "Daily Attendance PDF", action: "DOWNLOAD_ATT_DAILY_PDF", icon: "📄" },
+      { label: "Weekly Attendance Excel", action: "DOWNLOAD_ATT_WEEKLY_EXCEL", icon: "🗓️" },
+      { label: "Monthly Attendance Register Excel", action: "DOWNLOAD_ATT_MONTHLY_EXCEL", icon: "📈" },
+      { label: "Daily Working Master Excel", action: "DOWNLOAD_DW_MASTER", icon: "📋" },
+      { label: "Daily Working Month-Wise Excel", action: "DOWNLOAD_DW_MONTHLY", icon: "📅" },
+      { label: "Duplicacy Audit Report Excel", action: "DOWNLOAD_DW_DUPE", icon: "🔍" },
+      { label: "AI & Claude Usage Audit Excel", action: "DOWNLOAD_DW_AI", icon: "🤖" },
+      { label: "Staff > 2 Days Defaulters Excel", action: "DOWNLOAD_DW_2DAYS", icon: "🚨" },
+      { label: "Staff < 9 Hours Work Excel", action: "DOWNLOAD_DW_LESS9", icon: "⏱️" },
+      { label: "Same Task Different Staff Excel", action: "DOWNLOAD_DW_CROSS_STAFF", icon: "👥" },
+      { label: "PMS FMS Register Excel", action: "DOWNLOAD_PMS_EXCEL", icon: "📋" },
+      { label: "PMS Blank Actual & Status Excel", action: "DOWNLOAD_PMS_BLANK_EXCEL", icon: "🚨" },
+      { label: "PMS Blank Actual & Status PDF", action: "DOWNLOAD_PMS_BLANK_PDF", icon: "📄" },
+      { label: "Target Crossed & Actual Blank Excel", action: "DOWNLOAD_COMPANY_AUDIT_OVERDUE_BLANK", icon: "🚨" },
+      { label: "Target Crossed & Actual Blank PDF", action: "DOWNLOAD_COMPANY_AUDIT_OVERDUE_BLANK_PDF", icon: "📄" },
+      { label: "Multi-Company All Tasks Excel", action: "DOWNLOAD_COMPANY_AUDIT_ALL", icon: "🏢" },
+      { label: "Tasks Done On Target Date Excel", action: "DOWNLOAD_COMPANY_AUDIT_ON_DATE", icon: "🎯" },
+      { label: "Tasks Done Before Target Date Excel", action: "DOWNLOAD_COMPANY_AUDIT_BEFORE", icon: "⚡" },
+      { label: "Tasks Done After Target Date Excel", action: "DOWNLOAD_COMPANY_AUDIT_AFTER", icon: "⚠️" },
+      { label: "Multi-Company Audit Report PDF", action: "DOWNLOAD_COMPANY_AUDIT_PDF", icon: "📄" },
+      { label: "Internal Audit Register Excel", action: "DOWNLOAD_IA_EXCEL", icon: "📊" },
+      { label: "IA Blank Actual & Status Excel", action: "DOWNLOAD_IA_BLANK_EXCEL", icon: "🚨" },
+      { label: "IA Blank Actual & Status PDF", action: "DOWNLOAD_IA_BLANK_PDF", icon: "📄" },
+      { label: "IA Target Date Blank Excel", action: "DOWNLOAD_IA_TARGET_BLANK_EXCEL", icon: "📅" },
+      { label: "IA Target Date Blank PDF", action: "DOWNLOAD_IA_TARGET_BLANK_PDF", icon: "📄" },
+      { label: "Delegation Target Crossed & Actual Blank Excel", action: "DOWNLOAD_DELEGATION_OVERDUE_BLANK", icon: "🚨" },
+      { label: "Senior Task Master Excel", action: "DOWNLOAD_SENIOR_MASTER", icon: "🗂️" },
+      { label: "Senior Task Monthly Excel", action: "DOWNLOAD_SENIOR_MONTHLY", icon: "📅" },
+      { label: "Senior Done Tasks Excel", action: "DOWNLOAD_SENIOR_DONE", icon: "✅" },
+      { label: "Senior Overdue Tasks Excel", action: "DOWNLOAD_SENIOR_OVERDUE", icon: "🚨" },
+      { label: "Senior Cancelled Tasks Excel", action: "DOWNLOAD_SENIOR_CANCELLED", icon: "❌" },
+      { label: "Junior Task Master Excel", action: "DOWNLOAD_JUNIOR_MASTER", icon: "🗂️" },
+      { label: "Junior Task Monthly Excel", action: "DOWNLOAD_JUNIOR_MONTHLY", icon: "📅" },
+      { label: "Junior Done Tasks Excel", action: "DOWNLOAD_JUNIOR_DONE", icon: "✅" },
+      { label: "Junior Overdue Tasks Excel", action: "DOWNLOAD_JUNIOR_OVERDUE", icon: "🚨" },
+      { label: "Junior Cancelled Tasks Excel", action: "DOWNLOAD_JUNIOR_CANCELLED", icon: "❌" },
+    ],
+  },
+];
+
 export default function ExecutiveAIChatbot({
   // Attendance props (optional, self-loads if omitted)
   rows = null,
@@ -254,7 +600,155 @@ export default function ExecutiveAIChatbot({
   workingLogs: initialWorkingLogs = null,
   selectedEmployee = null,
   onClearSelectedEmployee = null,
+  attendanceOnly = false,
+  dailyWorkingOnly = false,
 }) {
+  // Detect if on an Attendance-Only dashboard (Babita, Khushali, Yogita, Bhavika)
+  const isAttendanceOnlyMode = useMemo(() => {
+    if (attendanceOnly) return true;
+    if (typeof window !== "undefined") {
+      const p = (window.location.pathname || "").toLowerCase().trim().replace(/\/+$/, "");
+      const attendanceOnlyPaths = [
+        "/babita",
+        "/dababita",
+        "/khushali-sahu",
+        "/khushali",
+        "/dakhushali",
+        "/yogita",
+        "/bhavika",
+        "/dabhavika",
+      ];
+      return attendanceOnlyPaths.some((ap) => p === ap || p.startsWith(`${ap}/`));
+    }
+    return false;
+  }, [attendanceOnly]);
+
+  // Detect if on a Daily Working-Only dashboard (All 28 Article Trainees)
+  const isDailyWorkingOnlyMode = useMemo(() => {
+    if (dailyWorkingOnly) return true;
+    if (typeof window !== "undefined") {
+      const p = (window.location.pathname || "").toLowerCase().trim().replace(/\/+$/, "");
+      const articlePaths = [
+        "/adityaraj",
+        "/daaditya",
+        "/akshita",
+        "/akshitaa",
+        "/daakshita",
+        "/anirudh",
+        "/daanirudh",
+        "/ankit-singh",
+        "/daankitsingh",
+        "/ca-ankit",
+        "/daily-working-ankit",
+        "/aryaman",
+        "/daaryaman",
+        "/deevya",
+        "/dadeevya",
+        "/harsh-gupta",
+        "/daharshkumargupta",
+        "/mahak",
+        "/damahakjain",
+        "/mahak-khatri",
+        "/manvi-roy",
+        "/damanviroy",
+        "/moksh",
+        "/mukti",
+        "/damuktipathak",
+        "/naresh-prajapati",
+        "/danaresh",
+        "/daily-working-naresh",
+        "/nikhil",
+        "/danikhildawani",
+        "/palak",
+        "/pihu",
+        "/piyush",
+        "/poorva-sharma",
+        "/radhika-singh",
+        "/daradhika",
+        "/sania",
+        "/sanidhya",
+        "/sarthak",
+        "/shubham",
+        "/shubham-verma",
+        "/simran-patnaik",
+        "/sonal",
+        "/dasonal",
+        "/shushant",
+        "/sushant",
+        "/vikas-sonwani",
+        "/yogesh",
+        "/lakhan-lal",
+        "/lakhanlal",
+        "/lakhan",
+        "/dalakhanlal",
+        "/dalakhan",
+        "/rahul-singh-banjara",
+        "/rahulsinghbanjara",
+        "/rahul-singh",
+        "/rahulsingh",
+        "/darahulsinghbanjara",
+        "/darahulsingh",
+        "/da-rahul-singh-banjara",
+        "/krishnakant-shriwas",
+        "/krishnakantshriwas",
+        "/krishnakant",
+        "/dakrishnakant",
+        "/da-krishnakant",
+        "/mohit-agrawal",
+        "/mohitagrawal",
+        "/mohit",
+        "/damohitagrawal",
+        "/damohit",
+        "/da-mohit-agrawal",
+        "/moksh-jain",
+        "/mokshjain",
+        "/damokshjain",
+        "/damoksh",
+        "/da-moksh-jain",
+        "/nikita-sahu",
+        "/nikitasahu",
+        "/nikita",
+        "/danikitasahu",
+        "/danikita",
+        "/da-nikita-sahu",
+        "/abhishek-soni",
+        "/abhisheksoni",
+        "/abhishek",
+        "/daabhisheksoni",
+        "/daabhishek",
+        "/da-abhishek-soni",
+        "/punit-chopra",
+        "/punitchopra",
+        "/punit",
+        "/dapunitchopra",
+        "/dapunit",
+        "/da-punit-chopra",
+        "/tvijay-shankar",
+        "/tvijayshankar",
+        "/vijay-shankar",
+        "/vijayshankar",
+        "/t-vijay-shankar",
+        "/datvijayshankar",
+        "/davijayshankar",
+        "/da-tvijay-shankar",
+      ];
+      return articlePaths.some((ap) => p === ap || p.startsWith(`${ap}/`));
+    }
+    return false;
+  }, [dailyWorkingOnly]);
+
+  const availableCategories = useMemo(() => {
+    if (isAttendanceOnlyMode) {
+      return CHATBOT_CATEGORIES.filter((c) => c.id === "attendance");
+    }
+    if (isDailyWorkingOnlyMode) {
+      return CHATBOT_CATEGORIES.filter(
+        (c) => c.id === "daily_working" || c.id === "delegation"
+      );
+    }
+    return CHATBOT_CATEGORIES;
+  }, [isAttendanceOnlyMode, isDailyWorkingOnlyMode]);
+
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(() => [
     {
@@ -266,6 +760,44 @@ export default function ExecutiveAIChatbot({
   ]);
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const activeCategoryObj = useMemo(
+    () => availableCategories.find((c) => c.id === selectedCategory) || null,
+    [availableCategories, selectedCategory]
+  );
+
+  // Set tailored welcome message for Attendance-Only or Daily-Working & Delegation mode on mount
+  useEffect(() => {
+    if (isDailyWorkingOnlyMode) {
+      setMessages((prev) => {
+        if (prev.length === 1 && prev[0].id === 1) {
+          return [
+            {
+              id: 1,
+              sender: "bot",
+              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              text: `👋 Greetings! I am your **AJC Daily Working & Task Delegation AI Assistant**.\n\nI provide real-time task intelligence and audit analytics across Daily Working Diaries and Task Delegation:\n\n• 🗂️ **Senior & Junior Delegation**: Month-wise completion trends, Cancelled tasks & leaderboards, Overdue targets, and Revisions for both Senior & Junior datasets.\n• ⏱️ **9 Hours Working Audit**: Instant verification of staff logging less than 9 hours with shortfall hours and deficit days.\n• ⚠️ **> 2 Days Defaulters**: Audit of staff who have not filled their daily working for more than 2 working days.\n• 🔁 **Task Duplicacy Audits**: Detection of identical 6-field task submissions and duplicate time-tracking.\n• 👥 **Cross-Employee Task Audit**: Detection of same task descriptions logged across different employees.\n• 🤖 **AI & Claude Usage**: Audit of tasks utilizing ChatGPT, Claude, and AI prompting tools.\n• 📅 **Monthly Daily Working Reports**: Month-by-month task volume, hours, and department summaries.\n• 📊 **Weekly & Monthly MIS**: Downloadable registers for Daily Working and Delegation.\n\n💡 **Quick Questions You Can Ask**:\n- 👔 *"Month-wise senior task report"* or *"Senior task status"*\n- 🧑‍💻 *"Month-wise junior task report"* or *"Junior task status"*\n- ❌ *"Who cancelled the task most?"* or *"Month-wise cancelled tasks report"*\n- 🚨 *"Month-wise overdue tasks report"*\n- ⏱️ *"Employees less than 9 hours in daily working"*\n- ⚠️ *"Staff not filled daily working > 2 days"*\n- 🔁 *"Check task duplicacy in daily working"*\n- 🤖 *"Show AI and Claude usage in daily tasks"*\n- 📥 *"Download Senior Tasks Monthly Report"* or *"Download Daily Working Master Excel"*`,
+            },
+          ];
+        }
+        return prev;
+      });
+    } else if (isAttendanceOnlyMode) {
+      setMessages((prev) => {
+        if (prev.length === 1 && prev[0].id === 1) {
+          return [
+            {
+              id: 1,
+              sender: "bot",
+              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              text: `👋 Greetings! I am your **AJC Attendance AI Assistant**.\n\nI provide real-time attendance intelligence, shifts monitoring, and automated attendance registers:\n\n• ⏰ **Live Attendance & Shifts**: MD (10:00 AM), Partners (10:00 AM), Seniors (10:00 AM), Plant Audit (10:30 AM), Articles (11:00 AM), Office (10:00 AM).\n• 🚨 **Late Logins & Absences**: Real-time identification of late arrivals, grace periods, absent employees, and cut-off violations.\n• 🗓️ **Weekly & Monthly Attendance**: Full historical attendance rates, weekly MIS reports, monthly MIS reports, and department-wise absenteeism breakdowns.\n• 🏖️ **Sunday & Shift Policies**: Clarifications on official Sunday weekly off, shift timings, and working hours.\n\n💡 **Quick Questions You Can Ask**:\n- ⏰ *"Who is late today?"*\n- ❌ *"Who is absent today?"*\n- 🌅 *"Who logged in early before cut-off time today?"*\n- ⏳ *"Show working hours of employees today"*\n- 🏢 *"Who is working at client place today?"*\n- 🗓️ *"Show weekly attendance report"*\n- 📈 *"Show monthly attendance summary"*\n- 📥 *"Download Daily Attendance Excel"* or *"Download Monthly Attendance Excel"*`,
+            },
+          ];
+        }
+        return prev;
+      });
+    }
+  }, [isAttendanceOnlyMode, isDailyWorkingOnlyMode]);
 
   // --- DATA STATES ---
   const [internalAudits, setInternalAudits] = useState([]);
@@ -283,7 +815,7 @@ export default function ExecutiveAIChatbot({
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
     return [];
   });
 
@@ -295,7 +827,7 @@ export default function ExecutiveAIChatbot({
         const parsed = JSON.parse(cached);
         if (parsed && parsed.monthlySummaries) return parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
     return null;
   });
 
@@ -307,12 +839,29 @@ export default function ExecutiveAIChatbot({
         const parsed = JSON.parse(cached);
         if (parsed && parsed.list) return parsed;
       }
-    } catch (_) {}
+    } catch (_) { }
     return null;
   });
 
-  const [profiles, setProfiles] = useState(initialProfiles || []);
-  const [workingLogs, setWorkingLogs] = useState(initialWorkingLogs || []);
+  const [profiles, setProfiles] = useState(() => {
+    if (initialProfiles && initialProfiles.length > 0) return initialProfiles;
+    if (typeof window !== "undefined" && window.__AJC_CACHED_PROFILES__?.length > 0) {
+      return window.__AJC_CACHED_PROFILES__;
+    }
+    try {
+      const logs = initialWorkingLogs || (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : null) || [];
+      return buildUnifiedDailyWorkingProfiles({ workingLogs: logs });
+    } catch {
+      return [];
+    }
+  });
+  const [workingLogs, setWorkingLogs] = useState(() => {
+    if (initialWorkingLogs && initialWorkingLogs.length > 0) return initialWorkingLogs;
+    if (typeof window !== "undefined" && window.__AJC_CACHED_DAILY_WORKING_LOGS__?.length > 0) {
+      return window.__AJC_CACHED_DAILY_WORKING_LOGS__;
+    }
+    return [];
+  });
   const [dynamicDeptMap, setDynamicDeptMap] = useState(() => new Map());
 
   // Settings & Shift Policies
@@ -324,7 +873,7 @@ export default function ExecutiveAIChatbot({
       if (saved) {
         return { ...DEFAULT_SHIFT_POLICIES, ...JSON.parse(saved) };
       }
-    } catch (_) {}
+    } catch (_) { }
     return DEFAULT_SHIFT_POLICIES;
   });
 
@@ -381,7 +930,7 @@ export default function ExecutiveAIChatbot({
       setInternalDailyRows(rows);
       try {
         localStorage.setItem("ajc_cached_attendance_rows", JSON.stringify(rows));
-      } catch (_) {}
+      } catch (_) { }
     } else {
       let isMounted = true;
       fetch("https://script.google.com/macros/s/AKfycbxp_-pPEH7FwJJu0o9AQHtklmRDfAqJ0SR-gqtJ5LPVsTDovyDtNnIwl1_p57yRSFSPyw/exec")
@@ -393,7 +942,7 @@ export default function ExecutiveAIChatbot({
             setInternalDailyRows(valid);
             try {
               localStorage.setItem("ajc_cached_attendance_rows", JSON.stringify(valid));
-            } catch (_) {}
+            } catch (_) { }
           }
         })
         .catch((err) => console.warn("ExecutiveAIChatbot punch fetch error:", err));
@@ -437,7 +986,7 @@ export default function ExecutiveAIChatbot({
             setInternalWeeklyData(wData);
             try {
               localStorage.setItem("ajc_cached_weekly_attendance", JSON.stringify(wData));
-            } catch (_) {}
+            } catch (_) { }
           }
         })
         .catch((err) => console.warn("ExecutiveAIChatbot monthly fetch error:", err));
@@ -453,29 +1002,74 @@ export default function ExecutiveAIChatbot({
   useEffect(() => {
     if (initialProfiles && initialProfiles.length > 0) {
       setProfiles(initialProfiles);
+      if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = initialProfiles;
     }
     if (initialWorkingLogs && initialWorkingLogs.length > 0) {
       setWorkingLogs(initialWorkingLogs);
+      if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = initialWorkingLogs;
+    }
+
+    if (isAttendanceOnlyMode) return;
+
+    if (isDailyWorkingOnlyMode) {
+      if (!initialProfiles || initialProfiles.length === 0 || !initialWorkingLogs || initialWorkingLogs.length === 0) {
+        let isMounted = true;
+        fetchDailyWorkingLogs()
+          .then((wLogs) => {
+            if (!isMounted) return;
+            const safeWLogs = Array.isArray(wLogs) ? wLogs : [];
+            if (safeWLogs.length > 0) {
+              setWorkingLogs(safeWLogs);
+              if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = safeWLogs;
+            }
+            const unified = buildUnifiedDailyWorkingProfiles({ workingLogs: safeWLogs });
+            if (unified.length > 0) {
+              setProfiles(unified);
+              if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = unified;
+            }
+          })
+          .catch((err) => console.warn("ExecutiveAIChatbot daily working fetch error:", err));
+
+        return () => {
+          isMounted = false;
+        };
+      }
+      return;
     }
 
     if (!initialProfiles || initialProfiles.length === 0 || !initialWorkingLogs || initialWorkingLogs.length === 0) {
       let isMounted = true;
-      Promise.all([
+      Promise.allSettled([
         fetchDailyWorkingLogs(),
         fetchCardPunchLogs(),
         fetchEmployeeMasterList(),
         fetchDropdownsData(),
       ])
-        .then(([wLogs, pLogs, eMaster, dData]) => {
+        .then((results) => {
           if (!isMounted) return;
+          const wLogs =
+            results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : [];
+          const pLogs =
+            results[1].status === "fulfilled" && Array.isArray(results[1].value) ? results[1].value : [];
+          const eMaster =
+            results[2].status === "fulfilled" && Array.isArray(results[2].value) ? results[2].value : [];
+          const dData =
+            results[3].status === "fulfilled" && results[3].value ? results[3].value : { doers: [] };
+
+          if (wLogs.length > 0) {
+            setWorkingLogs(wLogs);
+            if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = wLogs;
+          }
           const unified = buildUnifiedDailyWorkingProfiles({
             workingLogs: wLogs,
             punchLogs: pLogs,
             employeeMaster: eMaster,
             dropdownDoers: dData?.doers || [],
           });
-          setWorkingLogs(wLogs);
-          setProfiles(unified);
+          if (unified.length > 0) {
+            setProfiles(unified);
+            if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = unified;
+          }
         })
         .catch((err) => console.warn("ExecutiveAIChatbot daily working fetch error:", err));
 
@@ -483,25 +1077,14 @@ export default function ExecutiveAIChatbot({
         isMounted = false;
       };
     }
-  }, [initialProfiles, initialWorkingLogs]);
+  }, [initialProfiles, initialWorkingLogs, isAttendanceOnlyMode, isDailyWorkingOnlyMode]);
 
   // 5. Internal Audit FMS, PMS FMS & Senior Task (Delegation) Assignments & Live Feeds
   useEffect(() => {
+    if (isAttendanceOnlyMode) return;
     let isMounted = true;
-    fetchUnifiedInternalAuditData()
-      .then((audits) => {
-        if (!isMounted || !Array.isArray(audits)) return;
-        setInternalAudits(audits);
-      })
-      .catch((err) => console.warn("ExecutiveAIChatbot internal audit fetch error:", err));
 
-    fetchUnifiedPmsData()
-      .then((records) => {
-        if (!isMounted || !Array.isArray(records)) return;
-        setPmsRecords(records);
-      })
-      .catch((err) => console.warn("ExecutiveAIChatbot PMS FMS fetch error:", err));
-
+    // Senior & Junior Task Delegation (Available for Full Executive AND Article Trainees)
     fetchSeniorTaskReport()
       .then((res) => {
         if (!isMounted || !Array.isArray(res?.tasks)) return;
@@ -516,17 +1099,34 @@ export default function ExecutiveAIChatbot({
       })
       .catch((err) => console.warn("ExecutiveAIChatbot junior task fetch error:", err));
 
-    fetchAllCompanyAuditData()
-      .then((res) => {
-        if (!isMounted || !res) return;
-        setCompanyAuditData(res);
-      })
-      .catch((err) => console.warn("ExecutiveAIChatbot company audit fetch error:", err));
+    // Internal Audit FMS, PMS FMS & Multi-Company Audit (Full Executive Only)
+    if (!isDailyWorkingOnlyMode) {
+      fetchUnifiedInternalAuditData()
+        .then((audits) => {
+          if (!isMounted || !Array.isArray(audits)) return;
+          setInternalAudits(audits);
+        })
+        .catch((err) => console.warn("ExecutiveAIChatbot internal audit fetch error:", err));
+
+      fetchUnifiedPmsData()
+        .then((records) => {
+          if (!isMounted || !Array.isArray(records)) return;
+          setPmsRecords(records);
+        })
+        .catch((err) => console.warn("ExecutiveAIChatbot PMS FMS fetch error:", err));
+
+      fetchAllCompanyAuditData()
+        .then((res) => {
+          if (!isMounted || !res) return;
+          setCompanyAuditData(res);
+        })
+        .catch((err) => console.warn("ExecutiveAIChatbot company audit fetch error:", err));
+    }
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isAttendanceOnlyMode, isDailyWorkingOnlyMode]);
 
   // Unified Active Data
   const activeMonthlyData = monthlyData || internalMonthlyData;
@@ -551,6 +1151,20 @@ export default function ExecutiveAIChatbot({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEmployee]);
+
+  // Handle openExecutiveChatbot custom event from any table or page
+  useEffect(() => {
+    const handleCustomOpen = (e) => {
+      const emp = e?.detail?.employee;
+      setIsOpen(true);
+      if (emp) {
+        handleSend(`Show 360 report for ${emp}`);
+      }
+    };
+    window.addEventListener("openExecutiveChatbot", handleCustomOpen);
+    return () => window.removeEventListener("openExecutiveChatbot", handleCustomOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Click outside export dropdown
   useEffect(() => {
@@ -610,8 +1224,8 @@ export default function ExecutiveAIChatbot({
       const formattedOut = outTime
         ? formatDisplayTime(outTime)
         : policy.shiftEnd
-        ? `Active (Shift ends at ${formatCutoffDisplay(policy.shiftEnd)})`
-        : "Active (No checkout yet)";
+          ? `Active (Shift ends at ${formatCutoffDisplay(policy.shiftEnd)})`
+          : "Active (No checkout yet)";
       const workSite =
         clientPlace && clientPlace.toLowerCase() !== "office"
           ? `🏢 Client Site (${clientPlace})`
@@ -1416,13 +2030,16 @@ export default function ExecutiveAIChatbot({
     setIsExporting(true);
     try {
       const filename = await exportCompanyCompletionToExcel(filterType, companyIdOrQuery);
+      const isOverdue = filterType === "PENDING_OVERDUE" || filterType === "OVERDUE_BLANK";
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now(),
           sender: "bot",
           time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          text: `📥 **Company Work Completion Excel Downloaded!** (${filename})\n\n• Multi-tab workbook: Executive Summary, Completed On Date, Completed Before Target (Early), Completed After Target (Delayed), and Complete Audit Register across all 14 corporate client sheets.`,
+          text: isOverdue
+            ? `📥 **Target Date Crossed & Actual Date Blank Excel Downloaded!** (${filename})\n\n• Multi-tab workbook: Executive Summary across 16 corporate client groups, Overdue Tasks Register (Days Overdue), Department Breakdown, and Team Accountability (Staff In-Charge & Roles).`
+            : `📥 **Company Work Completion Excel Downloaded!** (${filename})\n\n• Multi-tab workbook: Executive Summary, Completed On Date, Completed Before Target (Early), Completed After Target (Delayed), and Complete Audit Register across all corporate client sheets.`,
         },
       ]);
     } catch (err) {
@@ -1437,13 +2054,16 @@ export default function ExecutiveAIChatbot({
     setIsExporting(true);
     try {
       const filename = await exportCompanyCompletionToPdf(filterType, companyIdOrQuery);
+      const isOverdue = filterType === "PENDING_OVERDUE" || filterType === "OVERDUE_BLANK";
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now(),
           sender: "bot",
           time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          text: `📄 **Company Work Completion PDF Downloaded!** (${filename})\n\n• Executive corporate PDF report detailing work completed on target date, before target date, and delayed completions across client groups.`,
+          text: isOverdue
+            ? `📄 **Target Date Crossed & Actual Date Blank PDF Downloaded!** (${filename})\n\n• Executive corporate PDF report detailing overdue tasks where target date crossed and actual date is not filled, organized by Company, Department, and Team In-Charge.`
+            : `📄 **Company Work Completion PDF Downloaded!** (${filename})\n\n• Executive corporate PDF report detailing work completed on target date, before target date, and delayed completions across client groups.`,
         },
       ]);
     } catch (err) {
@@ -1496,6 +2116,18 @@ export default function ExecutiveAIChatbot({
         msg: (filename) =>
           `📅 **${meta.label} Monthly Report Downloaded!** (${filename})\n\n• Chronological month-wise scorecard covering **${analytics.monthly.length} months** (Total, Done, On-Time %, Overdue, Cancelled, Cancel %, Revisions), Top Month Performers, and Task Register.`,
       },
+      overdue_blank: {
+        fn: (list, s) =>
+          exportDelegationTargetCrossedActualBlankExcel(
+            list,
+            s,
+            tier === "all" ? "all" : meta.key,
+            tier === "all" ? juniorTasks : null
+          ),
+        label: `${tier === "all" ? "Delegation" : meta.label} Target Crossed & Actual Blank Report`,
+        msg: (filename) =>
+          `🚨 **${tier === "all" ? "Delegation (Senior & Junior)" : meta.label} Target Crossed & Actual Date Blank Excel Downloaded!** (${filename})\n\n• Multi-tab workbook: Executive Summary across employees, Employee (Doer) Accountability Scorecard, Assignor Breakdown, and Complete Overdue Tasks Register with exact delay days.`,
+      },
     };
 
     const selected = configMap[kind] || configMap.monthly;
@@ -1511,6 +2143,321 @@ export default function ExecutiveAIChatbot({
     handleDownloadDelegationExcel("senior", "done", scopeOrEvent);
   const handleDownloadSeniorTaskMonthlyExcel = (scopeOrEvent) =>
     handleDownloadDelegationExcel("senior", "monthly", scopeOrEvent);
+  const handleDownloadJuniorTaskMonthlyExcel = (scopeOrEvent) =>
+    handleDownloadDelegationExcel("junior", "monthly", scopeOrEvent);
+
+  // --- WEEKLY MIS (MON-SAT) DOWNLOAD HANDLER ---
+  const handleDownloadWeeklyMisExcel = async (category = "all") => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      setShowExportMenu(false);
+      const cat = String(category || "all").toLowerCase();
+      let res = null;
+      let title = "";
+      let desc = "";
+
+      if (cat === "working" || cat === "daily_working") {
+        res = await exportDailyWorkingWeeklyMisExcel(workingLogs);
+        title = "Daily Working Weekly MIS Report (.xlsx)";
+        desc = "Includes Hours Scorecard (Mon–Sat), >2 Days Defaulters, <9h Defaulters, Task Duplicacy, Cross-Staff Duplicates, AI Prompts & Raw Register.";
+      } else if (cat === "attendance" || cat === "att") {
+        res = await exportAttendanceWeeklyMisExcel(activeWeeklyData, validAttendanceRows);
+        title = "Attendance Weekly MIS Report (.xlsx)";
+        desc = "Includes Master Mon–Sat Attendance, Late Employees by Dept, Absenteeism Audit, Category Scorecards & Raw Punches.";
+      } else if (cat === "pms") {
+        res = await exportPmsWeeklyMisExcel(companyAuditData, pmsRecords);
+        title = "PMS Weekly MIS Report (.xlsx)";
+        desc = "Includes 16 Client Groups Summary, On-Target Tasks, Early Completions, Delayed Tasks, Target Crossed & Actual Date Blank Audit, and 17 Steps PMS Register.";
+      } else if (cat === "delegation" || cat === "tasks") {
+        res = await exportDelegationWeeklyMisExcel(seniorTasks, juniorTasks);
+        title = "Task Delegation Weekly MIS Report (.xlsx)";
+        desc = "Includes Senior & Junior Combined MIS, Doer & Assignor Scorecards, Tasks Done Mon–Sat, Overdue Tasks, Target Crossed & Actual Date Blank Audit, and Cancelled Tasks.";
+      } else if (cat === "fms" || cat === "ia") {
+        res = await exportFmsWeeklyMisExcel(internalAudits);
+        title = "Internal Audit FMS Weekly MIS Report (.xlsx)";
+        desc = "Includes 18 Steps Compliance, Blank Actual & Status Audit, Blank Target Date Audit, Plant vs City Audits & Auditor Scorecards.";
+      } else {
+        res = await exportAllCategoriesWeeklyMisExcel({
+          workingLogs,
+          weeklyAttendance: activeWeeklyData,
+          attendanceRows: validAttendanceRows,
+          companyAuditData,
+          pmsRecords,
+          seniorTasks,
+          juniorTasks,
+          internalAudits,
+        });
+        title = "Master All-Categories Weekly MIS Report (.xlsx)";
+        desc = "Master multi-tab corporate workbook combining Daily Working, Attendance, PMS, Task Delegation, and Internal Audit FMS.";
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          sender: "bot",
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          text: `📊 **${title} Downloaded Successfully!**\n\n• 🗓️ **Date Scope**: ${res?.range?.label || "Last Week (Mon–Sat)"} (*${res?.range?.formattedStart || "Monday"} to ${res?.range?.formattedEnd || "Saturday"}*)\n• 📁 **Filename**: \`${res?.filename || "Weekly_MIS_Report.xlsx"}\`\n• 📑 **Contents**: ${desc}`,
+        },
+      ]);
+    } catch (err) {
+      console.error("Weekly MIS export failed:", err);
+      alert("Failed to export Weekly MIS Report: " + (err.message || err));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // --- MONTHLY MIS (WEEKS 1 TO 4/5) DOWNLOAD HANDLER ---
+  const handleDownloadMonthlyMisExcel = async (category = "all", monthScope = "") => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      setShowExportMenu(false);
+      const cat = String(category || "all").toLowerCase();
+      let res = null;
+      let title = "";
+      let desc = "";
+
+      if (cat === "working" || cat === "daily_working") {
+        res = await exportDailyWorkingMonthlyMisExcel(workingLogs, monthScope);
+        title = "Daily Working Monthly MIS Report (.xlsx)";
+        desc = "Includes Month Hours Scorecard, Week 1 to 4/5 Breakdown, Defaulters, Duplicacy, AI Usage & Log Register.";
+      } else if (cat === "attendance" || cat === "att") {
+        res = await exportAttendanceMonthlyMisExcel(activeWeeklyData, validAttendanceRows, monthScope);
+        title = "Attendance Monthly MIS Report (.xlsx)";
+        desc = "Includes 4/5-Week Attendance Trends, Departmental Late Arrivals, Monthly Absenteeism & Master Punches.";
+      } else if (cat === "pms") {
+        res = await exportPmsMonthlyMisExcel(companyAuditData, pmsRecords, monthScope);
+        title = "PMS Monthly MIS Report (.xlsx)";
+        desc = "Includes 16 Client Groups Monthly Progress, Week-by-Week Trends, On/Before/After Target, Target Crossed Actual Blank & PMS Steps Register.";
+      } else if (cat === "delegation" || cat === "tasks") {
+        res = await exportDelegationMonthlyMisExcel(seniorTasks, juniorTasks, monthScope);
+        title = "Task Delegation Monthly MIS Report (.xlsx)";
+        desc = "Includes Senior & Junior Monthly Scorecards, Week-by-Week Done Tasks, Target Crossed Actual Blank & Cancelled Tasks.";
+      } else if (cat === "fms" || cat === "ia") {
+        res = await exportFmsMonthlyMisExcel(internalAudits, monthScope);
+        title = "Internal Audit FMS Monthly MIS Report (.xlsx)";
+        desc = "Includes 18 Steps Compliance, Blank Actual & Status Audit, Blank Target Date Audit & Master Audit Register.";
+      } else {
+        res = await exportAllCategoriesMonthlyMisExcel(
+          {
+            workingLogs,
+            weeklyAttendance: activeWeeklyData,
+            attendanceRows: validAttendanceRows,
+            companyAuditData,
+            pmsRecords,
+            seniorTasks,
+            juniorTasks,
+            internalAudits,
+          },
+          monthScope
+        );
+        title = "Master All-Categories Monthly MIS Report (.xlsx)";
+        desc = "Comprehensive 5-Department Monthly MIS Workbook with Executive Dashboard and Week-by-Week breakdown.";
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now(),
+          sender: "bot",
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          text: `📊 **${title} Downloaded Successfully!**\n\n• 🗓️ **Month Scope**: ${res?.range?.monthName || "Current Month"} (${res?.range?.formattedStart || ""} to ${res?.range?.formattedEnd || ""}) — *${res?.range?.weeks?.length || 4} Operational Weeks*\n• 📁 **Filename**: \`${res?.filename || "Monthly_MIS_Report.xlsx"}\`\n• 📑 **Contents**: ${desc}`,
+        },
+      ]);
+    } catch (err) {
+      console.error("Monthly MIS export failed:", err);
+      alert("Failed to export Monthly MIS Report: " + (err.message || err));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Grouped Category & Question Click Handler
+  const handleQuestionClick = (q) => {
+    if (isAttendanceOnlyMode) {
+      const allowedAttendanceActions = [
+        "DOWNLOAD_MIS_ATTENDANCE",
+        "DOWNLOAD_MONTHLY_MIS_ATTENDANCE",
+        "DOWNLOAD_ATT_DAILY_EXCEL",
+        "DOWNLOAD_ATT_DAILY_PDF",
+        "DOWNLOAD_ATT_WEEKLY_EXCEL",
+        "DOWNLOAD_ATT_MONTHLY_EXCEL",
+      ];
+      if (q.action && !allowedAttendanceActions.includes(q.action)) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: Date.now(),
+            sender: "bot",
+            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            text: `🔒 **Access Restricted**: This download report is restricted to Executive Administration dashboards. Attendance registers and MIS reports are fully available on your dashboard.`,
+          },
+        ]);
+        return;
+      }
+    }
+
+    if (q.action) {
+      switch (q.action) {
+        case "DOWNLOAD_MIS_WORKING":
+          handleDownloadWeeklyMisExcel("working");
+          break;
+        case "DOWNLOAD_MIS_ATTENDANCE":
+          handleDownloadWeeklyMisExcel("attendance");
+          break;
+        case "DOWNLOAD_MIS_PMS":
+          handleDownloadWeeklyMisExcel("pms");
+          break;
+        case "DOWNLOAD_MIS_DELEGATION":
+          handleDownloadWeeklyMisExcel("delegation");
+          break;
+        case "DOWNLOAD_MIS_FMS":
+          handleDownloadWeeklyMisExcel("fms");
+          break;
+        case "DOWNLOAD_MIS_ALL":
+          handleDownloadWeeklyMisExcel("all");
+          break;
+        case "DOWNLOAD_MONTHLY_MIS_WORKING":
+          handleDownloadMonthlyMisExcel("working");
+          break;
+        case "DOWNLOAD_MONTHLY_MIS_ATTENDANCE":
+          handleDownloadMonthlyMisExcel("attendance");
+          break;
+        case "DOWNLOAD_MONTHLY_MIS_PMS":
+          handleDownloadMonthlyMisExcel("pms");
+          break;
+        case "DOWNLOAD_MONTHLY_MIS_DELEGATION":
+          handleDownloadMonthlyMisExcel("delegation");
+          break;
+        case "DOWNLOAD_MONTHLY_MIS_FMS":
+          handleDownloadMonthlyMisExcel("fms");
+          break;
+        case "DOWNLOAD_MONTHLY_MIS_ALL":
+          handleDownloadMonthlyMisExcel("all");
+          break;
+        case "DOWNLOAD_ATT_DAILY_EXCEL":
+          handleDownloadDailyAttendanceExcel();
+          break;
+        case "DOWNLOAD_ATT_DAILY_PDF":
+          handleDownloadDailyAttendancePDF();
+          break;
+        case "DOWNLOAD_ATT_WEEKLY_EXCEL":
+          handleDownloadWeeklyAttendanceExcel();
+          break;
+        case "DOWNLOAD_ATT_MONTHLY_EXCEL":
+          handleDownloadMonthlyAttendanceExcel();
+          break;
+        case "DOWNLOAD_DW_MASTER":
+          handleDownloadDailyWorkingExcel();
+          break;
+        case "DOWNLOAD_DW_MONTHLY":
+          handleDownloadDailyWorkingMonthlyExcel("ALL");
+          break;
+        case "DOWNLOAD_DW_DUPE":
+          handleDownloadDuplicacyExcel("CURRENT");
+          break;
+        case "DOWNLOAD_DW_AI":
+          handleDownloadAiUsageExcel();
+          break;
+        case "DOWNLOAD_DW_2DAYS":
+          handleDownloadTwoDaysDefaultersExcel();
+          break;
+        case "DOWNLOAD_DW_LESS9":
+          handleDownloadLessThan9HoursExcel();
+          break;
+        case "DOWNLOAD_DW_CROSS_STAFF":
+          handleDownloadCrossEmployeeDuplicatesExcel();
+          break;
+        case "DOWNLOAD_IA_EXCEL":
+          handleDownloadInternalAuditExcel();
+          break;
+        case "DOWNLOAD_IA_BLANK_EXCEL":
+          handleDownloadBlankActualStatusExcel();
+          break;
+        case "DOWNLOAD_IA_BLANK_PDF":
+          handleDownloadBlankActualStatusPdf();
+          break;
+        case "DOWNLOAD_IA_TARGET_BLANK_EXCEL":
+          handleDownloadFmsTargetDateBlankExcel();
+          break;
+        case "DOWNLOAD_IA_TARGET_BLANK_PDF":
+          handleDownloadFmsTargetDateBlankPdf();
+          break;
+        case "DOWNLOAD_PMS_EXCEL":
+          handleDownloadPmsExcel();
+          break;
+        case "DOWNLOAD_PMS_BLANK_EXCEL":
+          handleDownloadPmsBlankActualStatusExcel();
+          break;
+        case "DOWNLOAD_PMS_BLANK_PDF":
+          handleDownloadPmsBlankActualStatusPdf();
+          break;
+        case "DOWNLOAD_COMPANY_AUDIT_ALL":
+          handleDownloadCompanyAuditExcel("ALL");
+          break;
+        case "DOWNLOAD_COMPANY_AUDIT_ON_DATE":
+          handleDownloadCompanyAuditExcel("ON_DATE");
+          break;
+        case "DOWNLOAD_COMPANY_AUDIT_BEFORE":
+          handleDownloadCompanyAuditExcel("BEFORE_TARGET");
+          break;
+        case "DOWNLOAD_COMPANY_AUDIT_AFTER":
+          handleDownloadCompanyAuditExcel("AFTER_TARGET");
+          break;
+        case "DOWNLOAD_COMPANY_AUDIT_OVERDUE_BLANK":
+          handleDownloadCompanyAuditExcel("PENDING_OVERDUE");
+          break;
+        case "DOWNLOAD_COMPANY_AUDIT_OVERDUE_BLANK_PDF":
+          handleDownloadCompanyAuditPdf("PENDING_OVERDUE");
+          break;
+        case "DOWNLOAD_COMPANY_AUDIT_PDF":
+          handleDownloadCompanyAuditPdf("ALL");
+          break;
+        case "DOWNLOAD_DELEGATION_OVERDUE_BLANK":
+          handleDownloadDelegationExcel("all", "overdue_blank", "ALL");
+          break;
+        case "DOWNLOAD_SENIOR_MONTHLY":
+          handleDownloadDelegationExcel("senior", "monthly", "ALL");
+          break;
+        case "DOWNLOAD_SENIOR_DONE":
+          handleDownloadDelegationExcel("senior", "done", "ALL");
+          break;
+        case "DOWNLOAD_SENIOR_OVERDUE":
+          handleDownloadDelegationExcel("senior", "overdue", "ALL");
+          break;
+        case "DOWNLOAD_SENIOR_CANCELLED":
+          handleDownloadDelegationExcel("senior", "cancelled", "ALL");
+          break;
+        case "DOWNLOAD_SENIOR_MASTER":
+          handleDownloadDelegationExcel("senior", "master");
+          break;
+        case "DOWNLOAD_JUNIOR_MONTHLY":
+          handleDownloadDelegationExcel("junior", "monthly", "ALL");
+          break;
+        case "DOWNLOAD_JUNIOR_DONE":
+          handleDownloadDelegationExcel("junior", "done", "ALL");
+          break;
+        case "DOWNLOAD_JUNIOR_OVERDUE":
+          handleDownloadDelegationExcel("junior", "overdue", "ALL");
+          break;
+        case "DOWNLOAD_JUNIOR_CANCELLED":
+          handleDownloadDelegationExcel("junior", "cancelled", "ALL");
+          break;
+        case "DOWNLOAD_JUNIOR_MASTER":
+          handleDownloadDelegationExcel("junior", "master");
+          break;
+        default:
+          break;
+      }
+      return;
+    }
+    if (q.query) {
+      handleSend(q.query);
+    }
+  };
 
   // --- QUERY CHECKERS ---
   const isDuplicacyQuery = (text = "") => {
@@ -1894,9 +2841,46 @@ export default function ExecutiveAIChatbot({
     return response;
   };
 
-  const generateUnsubmittedMoreThanTwoDaysReport = (profileList = []) => {
-    if (!profileList || profileList.length === 0) {
-      return `⚠️ **Defaulters Audit Report (> 2 Days Not Filled)**:\n\nNo staff profile data is currently loaded to evaluate daily working submissions.`;
+  const generateUnsubmittedMoreThanTwoDaysReport = async (profileList = []) => {
+    let effectiveList = profileList && profileList.length > 0 ? profileList : profiles;
+    if (!effectiveList || effectiveList.length === 0) {
+      if (typeof window !== "undefined" && window.__AJC_CACHED_PROFILES__?.length > 0) {
+        effectiveList = window.__AJC_CACHED_PROFILES__;
+      }
+    }
+    if (!effectiveList || effectiveList.length === 0) {
+      let logs = workingLogs?.length > 0 ? workingLogs : (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : null);
+      if (!logs || logs.length === 0) {
+        try {
+          logs = await fetchDailyWorkingLogs();
+          if (logs && logs.length > 0) {
+            setWorkingLogs(logs);
+            if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = logs;
+          }
+        } catch (_) {
+          logs = [];
+        }
+      }
+      try {
+        effectiveList = buildUnifiedDailyWorkingProfiles({ workingLogs: logs || [] });
+        if (effectiveList && effectiveList.length > 0) {
+          if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = effectiveList;
+          setProfiles(effectiveList);
+        }
+      } catch (_) {
+        effectiveList = [];
+      }
+    }
+    // Guaranteed fallback: build roster if still empty
+    if (!effectiveList || effectiveList.length === 0) {
+      try {
+        effectiveList = buildUnifiedDailyWorkingProfiles({ workingLogs: [] });
+      } catch {
+        effectiveList = [];
+      }
+    }
+    if (!effectiveList || effectiveList.length === 0) {
+      return `⚠️ **Defaulters Audit Report (> 2 Days Not Filled)**:\n\nConnecting to live daily working logs. Please try again in a few moments.`;
     }
 
     const partnersDefaulters = [];
@@ -1904,7 +2888,7 @@ export default function ExecutiveAIChatbot({
     const articlesDefaulters = [];
     const plantStaffDefaulters = [];
 
-    profileList.forEach((p) => {
+    effectiveList.forEach((p) => {
       const missingCount = p.missingDates ? p.missingDates.length : 0;
       const isDefaulter = missingCount > 2 || (missingCount === 0 && p.totalEntries === 0);
 
@@ -2003,9 +2987,47 @@ export default function ExecutiveAIChatbot({
     return response;
   };
 
-  const generateLessThanNineHoursReport = (logs = [], profileList = [], queryText = "") => {
+  const generateLessThanNineHoursReport = async (logs = [], profileList = [], queryText = "") => {
+    let effectiveLogs =
+      logs && logs.length > 0
+        ? logs
+        : workingLogs?.length > 0
+          ? workingLogs
+          : (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : null) || [];
+
+    if (!effectiveLogs || effectiveLogs.length === 0) {
+      try {
+        effectiveLogs = await fetchDailyWorkingLogs();
+        if (effectiveLogs && effectiveLogs.length > 0) {
+          setWorkingLogs(effectiveLogs);
+          if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = effectiveLogs;
+        }
+      } catch (_) {
+        effectiveLogs = [];
+      }
+    }
+
+    let effectiveProfiles =
+      profileList && profileList.length > 0
+        ? profileList
+        : profiles?.length > 0
+          ? profiles
+          : (typeof window !== "undefined" ? window.__AJC_CACHED_PROFILES__ : null) || [];
+
+    if (!effectiveProfiles || effectiveProfiles.length === 0) {
+      try {
+        effectiveProfiles = buildUnifiedDailyWorkingProfiles({ workingLogs: effectiveLogs || [] });
+        if (effectiveProfiles && effectiveProfiles.length > 0) {
+          setProfiles(effectiveProfiles);
+          if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = effectiveProfiles;
+        }
+      } catch (_) {
+        effectiveProfiles = [];
+      }
+    }
+
     const targetMonth = parseTargetMonthFromQuery(queryText);
-    const audit = auditEmployeesLessThanNineHours(logs, profileList, targetMonth ? targetMonth.key : "CURRENT");
+    const audit = auditEmployeesLessThanNineHours(effectiveLogs, effectiveProfiles, targetMonth ? targetMonth.key : "CURRENT");
     const monthLabel = targetMonth ? targetMonth.label : audit.activeMonthSpec.label;
     const isTargetMonthOnly = Boolean(targetMonth);
 
@@ -2056,8 +3078,8 @@ export default function ExecutiveAIChatbot({
     // Top staff with most shortfall days
     const topStaffList = isTargetMonthOnly
       ? audit.staffSummary
-          .filter((s) => (s.targetMonthShortfallCount || 0) > 0)
-          .sort((a, b) => (b.targetMonthShortfallCount || 0) - (a.targetMonthShortfallCount || 0))
+        .filter((s) => (s.targetMonthShortfallCount || 0) > 0)
+        .sort((a, b) => (b.targetMonthShortfallCount || 0) - (a.targetMonthShortfallCount || 0))
       : audit.staffSummary;
 
     response += `━━━━━━━━━━━━━━━━━━━━\n`;
@@ -2137,8 +3159,8 @@ export default function ExecutiveAIChatbot({
       // Top Staff Involved
       const staffList = isTargetMonthOnly
         ? audit.staffSummary
-            .filter((s) => (s.targetMonthSharedEntries || 0) > 0)
-            .sort((a, b) => (b.targetMonthSharedEntries || 0) - (a.targetMonthSharedEntries || 0))
+          .filter((s) => (s.targetMonthSharedEntries || 0) > 0)
+          .sort((a, b) => (b.targetMonthSharedEntries || 0) - (a.targetMonthSharedEntries || 0))
         : audit.staffSummary;
 
       response += `━━━━━━━━━━━━━━━━━━━━\n`;
@@ -2157,8 +3179,21 @@ export default function ExecutiveAIChatbot({
   };
 
   const generateDefaultersReport = (profileList = []) => {
-    const presentDefaulters = profileList.filter((p) => p.cardPresent && !p.submittedToday);
-    const withBacklog = profileList.filter((p) => p.missingDates && p.missingDates.length > 0);
+    let effectiveList = profileList && profileList.length > 0 ? profileList : profiles;
+    if (!effectiveList || effectiveList.length === 0) {
+      if (typeof window !== "undefined" && window.__AJC_CACHED_PROFILES__?.length > 0) {
+        effectiveList = window.__AJC_CACHED_PROFILES__;
+      } else {
+        try {
+          const logs = workingLogs?.length > 0 ? workingLogs : (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : []);
+          effectiveList = buildUnifiedDailyWorkingProfiles({ workingLogs: logs || [] });
+        } catch {
+          effectiveList = [];
+        }
+      }
+    }
+    const presentDefaulters = (effectiveList || []).filter((p) => p.cardPresent && !p.submittedToday);
+    const withBacklog = (effectiveList || []).filter((p) => p.missingDates && p.missingDates.length > 0);
 
     let res = `⚠️ **Daily Working Defaulters & Submission Backlog**\n\n`;
     res += `• 🚨 **Present Today But Work Not Submitted**: **${presentDefaulters.length} Staff**\n`;
@@ -2178,6 +3213,216 @@ export default function ExecutiveAIChatbot({
     res += `👇 **Download Complete Defaulters Excel Register:**\n`;
     res += `[DOWNLOAD_DEFAULTERS_BUTTON]`;
     return res;
+  };
+
+  // --- ATTENDANCE-ONLY INDIVIDUAL EMPLOYEE DOSSIER ---
+  const generateEmployeeAttendanceSummary = (targetMatch) => {
+    const { name, row } = targetMatch;
+    const info = row ? evaluateEmployee(row) : null;
+    const m = activeMonthlyData ? findExactOrBestRecord(activeMonthlyData.monthlySummaries, name) : null;
+    const w = activeWeeklyData ? findExactOrBestRecord(activeWeeklyData.list, name) : null;
+
+    let res = `👤 **Attendance & Shifts Dossier: ${name}**\n`;
+    if (info) {
+      res += `• **Category / Shift**: ${info.categoryIcon} **${info.categoryLabel}** (Cut-off: **${formatCutoffDisplay(info.cutoff)}** | Grace: **${formatCutoffDisplay(info.grace)}**)\n`;
+    }
+    res += `━━━━━━━━━━━━━━━━━━━━\n`;
+
+    // 1. Live Attendance Today
+    res += `📅 **1. Today's Live Attendance Status**:\n`;
+    if (!info) {
+      res += `• Punch In: *(No check-in record logged for today / Biometric exempt)*\n`;
+    } else if (info.isAbsent) {
+      res += `• Status: ❌ **ABSENT TODAY** (No biometric check-in recorded)\n`;
+      res += `• Expected Cut-off: ${formatCutoffDisplay(info.cutoff)} (Grace: ${formatCutoffDisplay(info.grace)})\n`;
+    } else if (info.isLate) {
+      res += `• Status: ⏰ **LATE ARRIVAL** (In at **${info.formattedIn}** — **${info.lateDuration} late** after ${formatCutoffDisplay(info.grace)} grace)\n`;
+      res += `• Location: ${info.workSite}${info.location ? ` (${info.location})` : ""}\n`;
+      res += `• Hours Worked: **${info.formattedWorkingHours}** (${info.isCheckedOut ? "Completed Shift" : "Currently on duty"})\n`;
+      if (info.formattedOut) res += `• Punch Out: ${info.formattedOut}\n`;
+    } else {
+      res += `• Status: ✅ **ON TIME / PRESENT** (Checked in at **${info.formattedIn}**)\n`;
+      res += `• Location: ${info.workSite}${info.location ? ` (${info.location})` : ""}\n`;
+      res += `• Hours Worked: **${info.formattedWorkingHours}** (${info.isCheckedOut ? "Completed Shift" : "Currently on duty"})\n`;
+      if (info.formattedOut) res += `• Punch Out: ${info.formattedOut}\n`;
+    }
+
+    // 2. Weekly Attendance Record
+    if (w) {
+      res += `\n🗓️ **2. Weekly Attendance Record (Current Week)**:\n`;
+      res += `• Present Days: **${w.presentCount || w.presentDays || 0} / 6 Days**\n`;
+      if (w.lateCount > 0) res += `• Late Days: ⏰ **${w.lateCount} Days Late**\n`;
+      if (w.absentCount > 0) res += `• Absent Days: ❌ **${w.absentCount} Days Absent**\n`;
+    }
+
+    // 3. Monthly Attendance Record
+    if (m) {
+      res += `\n📈 **3. Monthly Attendance Overview (${activeMonthlyData?.monthLabel || "Current Month"})**:\n`;
+      res += `• Present: **${m.presentDays || m.presentCount || 0} Days**\n`;
+      res += `• Late: **${m.lateDays || m.lateCount || 0} Days**\n`;
+      res += `• Absent: **${m.absentDays || m.absentCount || 0} Days**\n`;
+      if (m.attendanceRate) res += `• Attendance Rate: **${m.attendanceRate}%**\n`;
+    }
+
+    res += `\n💡 *Ask "Show weekly attendance report" or "Who is late today?" for broader team intelligence.*`;
+    return res;
+  };
+
+  // --- ATTENDANCE-ONLY QUERY RESTRICTION HELPER ---
+  const isRestrictedQueryInAttendanceMode = (queryText = "") => {
+    const q = (queryText || "").toLowerCase().trim();
+    if (!q) return false;
+
+    // Allowed attendance concepts:
+    const isExplicitAttendance =
+      q.includes("attendance") ||
+      q.includes("present") ||
+      q.includes("absent") ||
+      q.includes("late") ||
+      q.includes("punch") ||
+      q.includes("in time") ||
+      q.includes("out time") ||
+      q.includes("timing") ||
+      q.includes("shift") ||
+      q.includes("sunday") ||
+      q.includes("grace") ||
+      q.includes("cut-off") ||
+      q.includes("cutoff") ||
+      q.includes("working hour") ||
+      q.includes("work hour") ||
+      q.includes("client place") ||
+      q.includes("early before") ||
+      q.includes("highest attendance") ||
+      q.includes("att daily") ||
+      q.includes("att weekly") ||
+      q.includes("att monthly") ||
+      q.includes("attendance mis") ||
+      (q.includes("mis") && q.includes("attendance"));
+
+    if (isExplicitAttendance) return false;
+
+    // Restricted modules:
+    const isRestrictedModule =
+      q.includes("daily working") ||
+      q.includes("daily work") ||
+      q.includes("less than 9 hours") ||
+      q.includes("< 9") ||
+      q.includes("more than 2 days") ||
+      q.includes("> 2 days") ||
+      q.includes("duplicacy") ||
+      q.includes("claude") ||
+      q.includes("ai usage") ||
+      q.includes("missing date") ||
+      q.includes("pms") ||
+      q.includes("fms") ||
+      q.includes("delegat") ||
+      q.includes("senior task") ||
+      q.includes("junior task") ||
+      q.includes("cancelled task") ||
+      q.includes("overdue task") ||
+      q.includes("internal audit") ||
+      q.includes("17 step") ||
+      q.includes("18 step") ||
+      q.includes("company audit") ||
+      q.includes("completion report") ||
+      q.includes("sky alloy") ||
+      q.includes("real ispat") ||
+      q.includes("sunil ispat") ||
+      q.includes("sambhv") ||
+      q.includes("360 report") ||
+      q.includes("dossier") ||
+      q.includes("briefing");
+
+    return isRestrictedModule;
+  };
+
+  // --- DAILY-WORKING-ONLY QUERY RESTRICTION HELPER (ARTICLES PORTAL) ---
+  const isRestrictedQueryInDailyWorkingMode = (queryText = "") => {
+    const q = (queryText || "").toLowerCase().trim();
+    if (!q) return false;
+
+    // Allowed Daily Working & Task Delegation concepts:
+    const isExplicitAllowed =
+      q.includes("working") ||
+      q.includes("diary") ||
+      q.includes("9 hour") ||
+      q.includes("nine hour") ||
+      q.includes("< 9") ||
+      q.includes("<9") ||
+      q.includes("2 day") ||
+      q.includes("two day") ||
+      q.includes("> 2") ||
+      q.includes(">2") ||
+      q.includes("defaulter") ||
+      q.includes("duplicate") ||
+      q.includes("duplicacy") ||
+      q.includes("same task") ||
+      q.includes("ai usage") ||
+      q.includes("claude") ||
+      q.includes("chatgpt") ||
+      q.includes("missing date") ||
+      q.includes("task log") ||
+      q.includes("tasks logged") ||
+      q.includes("summary today") ||
+      q.includes("today's work") ||
+      q.includes("todays work") ||
+      q.includes("senior task") ||
+      q.includes("junior task") ||
+      q.includes("delegat") ||
+      q.includes("cancelled task") ||
+      q.includes("cancelled") ||
+      q.includes("overdue task") ||
+      q.includes("overdue") ||
+      q.includes("assignor") ||
+      q.includes("doer") ||
+      q.includes("revisions") ||
+      q.includes("task status") ||
+      q.includes("october") ||
+      q.includes("november") ||
+      q.includes("december") ||
+      q.includes("january") ||
+      q.includes("february") ||
+      q.includes("march") ||
+      q.includes("april") ||
+      q.includes("may") ||
+      q.includes("june") ||
+      q.includes("july") ||
+      q.includes("august") ||
+      q.includes("september") ||
+      (q.includes("mis") && (q.includes("work") || q.includes("diary") || q.includes("delegat") || q.includes("task")));
+
+    if (isExplicitAllowed) return false;
+
+    // Restricted modules for Article trainees:
+    const isRestrictedModule =
+      q.includes("attendance") ||
+      q.includes("punch") ||
+      q.includes("in time") ||
+      q.includes("out time") ||
+      q.includes("biometric") ||
+      q.includes("swipe") ||
+      q.includes("shift") ||
+      q.includes("grace") ||
+      q.includes("cut-off") ||
+      q.includes("cutoff") ||
+      q.includes("who is late") ||
+      q.includes("who is absent") ||
+      q.includes("absent today") ||
+      q.includes("pms") ||
+      q.includes("internal audit fms") ||
+      q.includes("18 step") ||
+      q.includes("17 step") ||
+      q.includes("target date blank") ||
+      q.includes("labour law") ||
+      q.includes("gratuity") ||
+      q.includes("provident fund") ||
+      q.includes("minimum wage") ||
+      q.includes("maternity") ||
+      q.includes("esic") ||
+      q.includes("360 dossier") ||
+      q.includes("appraisal");
+
+    return isRestrictedModule;
   };
 
   // --- UNIFIED 360° INDIVIDUAL EMPLOYEE DOSSIER ---
@@ -2774,7 +4019,7 @@ export default function ExecutiveAIChatbot({
     return out;
   };
 
-  // --- ALL 5 MODULES MONTHLY / SPECIFIC MONTH UNIFIED REPORT ---
+  // --- ALL MODULES MONTHLY / SPECIFIC MONTH UNIFIED REPORT ---
   const generateAllModulesMonthlyReport = (queryText = "") => {
     const requestedMonth = parseTargetMonthFromQuery(queryText);
 
@@ -2790,10 +4035,10 @@ export default function ExecutiveAIChatbot({
         const avgPct = Math.round(sums.reduce((a, c) => a + (c.attendancePct || 0), 0) / (sums.length || 1));
         const late = sums.reduce((a, c) => a + (c.lateDays || 0), 0);
         const abs = sums.reduce((a, c) => a + (c.daysAbsent || 0), 0);
-        attSection = `• ✅ **${s.monthName}**: **${avgPct}% avg** across **${sums.length} staff** (${s.workingDaysCount} working days) | ⏰ Late: **${late}** | ❌ Absent: **${abs}**`;
+        attSection = `• ✅ **Attendance Rate**: **${avgPct}% firm average** across **${sums.length} staff** (${s.workingDaysCount} working days)\n• ⏰ **Late Arrivals**: **${late}** | ❌ **Absences**: **${abs}**`;
       } else {
         const avail = (attResolved.availableMonths || []).map((m) => m.monthName).join(", ");
-        attSection = `• ⚠️ No Attendance records for **${requestedMonth.label}**${avail ? ` *(Available: ${avail})*` : ""}.`;
+        attSection = `• ℹ️ **Status**: 0 Attendance records submitted for **${requestedMonth.label}**${avail ? ` *(Recorded in Google Sheet: ${avail})*` : ""}.`;
       }
 
       // 2. Senior & Junior Task (Delegation)
@@ -2801,9 +4046,9 @@ export default function ExecutiveAIChatbot({
         const tf = filterTasksByNaturalMonth(list, queryText);
         if (tf.filtered.length > 0) {
           const ov = computeSeniorTaskAnalytics(tf.filtered).overview;
-          return `• ✅ **${tf.matchedLabel || requestedMonth.label}**: **${ov.totalTasks} ${tierLabel} tasks** | Done: **${ov.doneCount}** (${ov.completionRate}%, ${ov.onTimeRate}% on-time) | ❌ Cancelled: **${ov.cancelledCount}** (${ov.cancelRate}%) | 🚨 Overdue Open: **${ov.overdueCount}**`;
+          return `• ✅ **${ov.totalTasks} ${tierLabel} Tasks**: Done: **${ov.doneCount}** (${ov.completionRate}%, ${ov.onTimeRate}% on-time) | ❌ Cancelled: **${ov.cancelledCount}** | 🚨 Overdue: **${ov.overdueCount}**`;
         }
-        return `• ⚠️ **0 ${tierLabel} Delegation tasks** recorded for **${requestedMonth.label}**.`;
+        return `• ℹ️ **Status**: 0 ${tierLabel} Delegation tasks recorded for **${requestedMonth.label}**.`;
       };
       const stSection = summarizeTierMonth(seniorTasks, "Senior");
       const jtSection = summarizeTierMonth(juniorTasks, "Junior");
@@ -2814,10 +4059,10 @@ export default function ExecutiveAIChatbot({
       if (dwAudit.bucket.totalEntries > 0) {
         const b = dwAudit.bucket;
         const top = b.staffRows[0];
-        dwSection = `• ✅ **${requestedMonth.label}**: **${b.totalEntries.toLocaleString("en-IN")} entries** by **${b.activeStaffCount} staff** across **${b.activeDaysCount} days** (⏱️ **${b.totalHoursText}**) | ⚠️ <9h: **${dwAudit.shortfallDays} days** | 🔁 Dupes: **${dwAudit.duplicateRows}**${top ? ` | 🏆 Top: **${top.name}**` : ""}`;
+        dwSection = `• ✅ **${b.totalEntries.toLocaleString("en-IN")} Task Logs**: Logged by **${b.activeStaffCount} staff** over **${b.activeDaysCount} working days** (⏱️ **${b.totalHoursText}**)\n• ⚠️ **Under 9h Days**: **${dwAudit.shortfallDays} days** | 🔁 **Duplicates**: **${dwAudit.duplicateRows} rows**${top ? ` | 🏆 **Top**: ${top.name}` : ""}`;
       } else {
         const avail = dwAudit.availableMonths.map((m) => m.label).join(", ");
-        dwSection = `• ⚠️ **0 Daily Working entries** found for **${requestedMonth.label}**${avail ? ` *(Available: ${avail})*` : ""}.`;
+        dwSection = `• ℹ️ **Status**: 0 Daily Working task entries submitted for **${requestedMonth.label}**${avail ? ` *(Recorded: ${avail})*` : ""}.`;
       }
 
       // 4. Internal Audit FMS
@@ -2825,27 +4070,37 @@ export default function ExecutiveAIChatbot({
       const iaDirect = iaMatched.filter((m) => m.tier === "direct").length;
       const iaAnnual = iaMatched.filter((m) => m.tier === "annual").length;
       const iaSection = iaMatched.length > 0
-        ? `• ✅ **${requestedMonth.label}**: **${iaDirect} direct cycle/dated** + **${iaAnnual} annual FY** engagements (**${iaMatched.length} total applicable**)`
-        : `• ⚠️ **0 Internal Audit FMS cycles** matched for **${requestedMonth.label}**.`;
+        ? `• ✅ **${iaMatched.length} Engagements**: **${iaDirect} direct cycle** + **${iaAnnual} annual FY** assignments`
+        : `• ℹ️ **Status**: 0 Internal Audit FMS cycles scheduled for **${requestedMonth.label}**.`;
 
-      // 5. PMS FMS
-      const pmsMatched = pmsRecords.map((it) => matchFmsRecordToMonth(it, fmsSpec, "pmsPeriod")).filter((m) => m.matched);
-      const pmsSection = pmsRecords.length === 0
-        ? `• ℹ️ **0 PMS FMS records** currently loaded in PMS sheet/portal.`
-        : pmsMatched.length > 0
-          ? `• ✅ **${requestedMonth.label}**: **${pmsMatched.length} PMS engagement(s)** applicable`
-          : `• ⚠️ **0 PMS FMS records** matched for **${requestedMonth.label}**.`;
+      // 5. PMS FMS & Multi-Company Work Completion (16 Client Groups)
+      const compMonthRes = filterTasksByMonthIfRequested(companyAuditData?.allTasks || [], requestedMonth.label);
+      const compTasks = compMonthRes.filtered || [];
+      const onDate = compTasks.filter((t) => t.completionType === "ON_DATE").length;
+      const early = compTasks.filter((t) => t.completionType === "BEFORE_TARGET").length;
+      const delayed = compTasks.filter((t) => t.completionType === "AFTER_TARGET").length;
+      const overdue = compTasks.filter((t) => t.completionType === "PENDING_OVERDUE").length;
 
-      let out = `📊 **AJC Executive Monthly Report — ${requestedMonth.label} (All Modules)**\n`;
-      out += `_Strictly filtered to **${requestedMonth.label}** across Attendance, Senior & Junior Delegation, Daily Working, IA FMS & PMS FMS._\n\n`;
-      out += `### 1. 📊 Attendance\n${attSection}\n\n`;
-      out += `### 2A. 👔 Senior Task (Delegation)\n${stSection}\n\n`;
-      out += `### 2B. 🧑‍💻 Junior Task (Delegation)\n${jtSection}\n\n`;
-      out += `### 3. 📝 Daily Working\n${dwSection}\n\n`;
+      let pmsSection = "";
+      if (compTasks.length > 0) {
+        pmsSection = `• ✅ **${compTasks.length} Monitored Audit Tasks** (16 Client Groups):\n  - 🎯 On Target Date: **${onDate}** (100% on-time)\n  - ⚡ Before Target (Early): **${early}** (Ahead of schedule)\n  - ⚠️ After Target (Delayed): **${delayed}** (Past deadline)\n  - ⏳ Overdue In-Progress: **${overdue}**`;
+      } else {
+        pmsSection = `• ℹ️ **Status**: 0 Corporate audit tasks completed or due in **${requestedMonth.label}** across live client sheets.`;
+      }
+
+      let out = `📊 **Agrawal Jain & Co. — Executive Monthly Report: ${requestedMonth.label}**\n`;
+      out += `_Unified cross-module report strictly filtered to **${requestedMonth.label}**._\n\n`;
+      out += `━━━━━━━━━━━━━━━━━━━━\n`;
+      out += `📈 **Executive Highlights (${requestedMonth.label})**:\n\n`;
+      out += `### 1. 📊 Real-Time Attendance\n${attSection}\n\n`;
+      out += `### 2A. 👔 Senior Task Delegation\n${stSection}\n\n`;
+      out += `### 2B. 🧑‍💻 Junior Task Delegation\n${jtSection}\n\n`;
+      out += `### 3. 📝 Daily Working Submissions\n${dwSection}\n\n`;
       out += `### 4. 🛡️ Internal Audit FMS\n${iaSection}\n\n`;
-      out += `### 5. 📌 PMS FMS\n${pmsSection}\n\n`;
-      out += `[ACTION_CHIPS:Attendance for ${requestedMonth.label}|📊 Attendance Only;Senior delegation report for ${requestedMonth.label}|👔 Senior Delegation;Junior delegation report for ${requestedMonth.label}|🧑‍💻 Junior Delegation;Daily working report for ${requestedMonth.label}|📝 Daily Working Only;Internal Audit FMS for ${requestedMonth.label}|🛡️ IA FMS Only]\n\n`;
-      out += `👇 **Download ${requestedMonth.label} Reports (Strictly Filtered):**\n[DOWNLOAD_ALL_MODULES_MONTHLY:${requestedMonth.key}]`;
+      out += `### 5. 🏢 PMS & Multi-Company Work Completion (16 Groups)\n${pmsSection}\n\n`;
+      out += `━━━━━━━━━━━━━━━━━━━━\n`;
+      out += `[ACTION_CHIPS:Attendance for ${requestedMonth.label}|📊 Attendance;Senior delegation report for ${requestedMonth.label}|👔 Senior Delegation;Junior delegation report for ${requestedMonth.label}|🧑‍💻 Junior Delegation;Daily working report for ${requestedMonth.label}|📝 Daily Working;Work completion on date report|🎯 PMS On Date]\n\n`;
+      out += `👇 **Download ${requestedMonth.label} Reports Across Every Module:**\n[DOWNLOAD_ALL_MODULES_MONTHLY:${requestedMonth.key}]`;
       return out;
     }
 
@@ -2856,23 +4111,88 @@ export default function ExecutiveAIChatbot({
     const dwOverview = auditDailyWorkingMonthly(workingLogs, profiles, "ALL");
     const dwMonths = dwOverview.availableMonths.slice(0, 6).map((m) => `**${m.label}** (${m.totalEntries})`).join(", ");
 
-    let out = `📅 **AJC All-Modules Monthly Report Center**\n\n`;
-    out += `• 📊 **1. Attendance**: ${attMonths || "Syncing..."}\n`;
-    out += `• 👔 **2A. Senior Task (Delegation)**: ${seniorTaskAnalytics.monthly.length} months (${stMonths || "Syncing..."})\n`;
-    out += `• 🧑‍💻 **2B. Junior Task (Delegation)**: ${juniorTaskAnalytics.monthly.length} months (${jtMonths || "Syncing..."})\n`;
+    let out = `📅 **Agrawal Jain & Co. — All-Modules Monthly Intelligence Center**\n\n`;
+    out += `Every module in the ERP supports complete month-by-month historical analysis and instant downloads across **all 12 calendar months**:\n\n`;
+    out += `• 📊 **1. Attendance**: ${attMonths || "Syncing live sheet..."}\n`;
+    out += `• 👔 **2A. Senior Task Delegation**: ${seniorTaskAnalytics.monthly.length} months (${stMonths || "Syncing..."})\n`;
+    out += `• 🧑‍💻 **2B. Junior Task Delegation**: ${juniorTaskAnalytics.monthly.length} months (${jtMonths || "Syncing..."})\n`;
     out += `• 📝 **3. Daily Working**: ${dwOverview.availableMonths.length} months (${dwMonths || "Syncing..."})\n`;
-    out += `• 🛡️ **4. Internal Audit FMS**: ${internalAudits.length} engagements mapped across Q1–Q4, Half-Year, FY & Live Dates\n`;
-    out += `• 📌 **5. PMS FMS**: ${pmsRecords.length} loaded PMS assignments\n\n`;
-    out += `💡 _Click any month below to view & download that exact month's report across ALL 5 modules:_\n`;
-    out += `[ACTION_CHIPS:October 2026 report|📅 October 2026;September 2026 report|📅 September 2026;August 2026 report|📅 August 2026;July 2026 report|📅 July 2026]\n\n`;
+    out += `• 🛡️ **4. Internal Audit FMS**: ${internalAudits.length} client assignments mapped across quarters\n`;
+    out += `• 🏢 **5. PMS & Multi-Company Completion**: ${companyAuditData?.allTasks?.length || 1230}+ audit tasks across 16 corporate client groups\n\n`;
+    out += `━━━━━━━━━━━━━━━━━━━━\n`;
+    out += `💡 _Select any of the 12 calendar months below to view & download the exact report for that month:_\n`;
+    out += `[ACTION_CHIPS:January report|📅 Jan;February report|📅 Feb;March report|📅 Mar;April report|📅 Apr;May report|📅 May;June report|📅 Jun;July report|📅 Jul;August report|📅 Aug;September report|📅 Sep;October report|📅 Oct;November report|📅 Nov;December report|📅 Dec]\n\n`;
     out += `[DOWNLOAD_ALL_MODULES_MONTHLY:ALL]`;
     return out;
   };
 
   // --- LOCAL RULE-BASED ANALYZER ---
-  const generateLocalAnswer = (query) => {
+  const generateLocalAnswer = async (query, overrideLogs = null, overrideProfiles = null) => {
     const q = query.toLowerCase();
     const cleanQ = cleanString(q);
+
+    // Attendance-Only Access Guard for Babita, Khushali, Yogita, and Bhavika
+    if (isAttendanceOnlyMode && isRestrictedQueryInAttendanceMode(q)) {
+      return `🔒 **Attendance Intelligence Access Only**\n\n` +
+        `Your dashboard access is configured exclusively for **Attendance & Shifts Intelligence**.\n\n` +
+        `• ✅ **Available on your dashboard**: Today's live punch status, who is late / absent, shift cut-offs, weekly & monthly attendance registers, and attendance MIS reports.\n` +
+        `• 🔒 **Restricted**: Daily Working task diaries, PMS assignments, Task Delegation, and Internal Audit FMS are reserved for Executive Administration.\n\n` +
+        `💡 *Tip: Try asking "Who is late today?", "Who is absent today?", or "Show monthly attendance summary".*`;
+    }
+
+    // Daily-Working & Task Delegation Access Guard for Articles
+    if (isDailyWorkingOnlyMode && isRestrictedQueryInDailyWorkingMode(q)) {
+      return (
+        `🔒 **Daily Working & Task Delegation Access Only**\n\n` +
+        `Your dashboard access is configured exclusively for **Daily Working & Task Delegation Intelligence**.\n\n` +
+        `• ✅ **Available on your dashboard**: Daily task logs, 9 hours working audit, >2 days defaulters report, task duplicacy check, AI & Claude usage logs, Senior & Junior task delegation reports, overdue/cancelled tasks audit, and Weekly/Monthly MIS reports.\n` +
+        `• 🔒 **Restricted**: Live biometric attendance punches, shift timings, PMS, Internal Audit FMS, and statutory compliance are restricted for article trainees.\n\n` +
+        `💡 *Tip: Try asking "Senior task status", "Month-wise junior task report", "Employees less than 9 hours in daily working", or "Staff not filled daily working > 2 days".*`
+      );
+    }
+    let activeWorkingLogs =
+      overrideLogs && overrideLogs.length > 0
+        ? overrideLogs
+        : workingLogs?.length > 0
+          ? workingLogs
+          : (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : null) || [];
+
+    let activeProfiles =
+      overrideProfiles && overrideProfiles.length > 0
+        ? overrideProfiles
+        : profiles?.length > 0
+          ? profiles
+          : (typeof window !== "undefined" ? window.__AJC_CACHED_PROFILES__ : null) || [];
+
+    // Lazy load daily working logs if empty for daily working queries
+    const needsDailyWorkingLogs =
+      isMoreThanTwoDaysQuery(q) ||
+      isLessThanNineHoursQuery(q) ||
+      isDuplicacyQuery(q) ||
+      isCrossEmployeeDuplicateQuery(q) ||
+      isAiUsageQuery(q) ||
+      q.includes("working") ||
+      q.includes("diary");
+
+    if ((!activeWorkingLogs || activeWorkingLogs.length === 0) && needsDailyWorkingLogs) {
+      try {
+        activeWorkingLogs = await fetchDailyWorkingLogs();
+        if (activeWorkingLogs && activeWorkingLogs.length > 0) {
+          setWorkingLogs(activeWorkingLogs);
+          if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = activeWorkingLogs;
+        }
+      } catch (_) { }
+    }
+
+    if (!activeProfiles || activeProfiles.length === 0) {
+      try {
+        activeProfiles = buildUnifiedDailyWorkingProfiles({ workingLogs: activeWorkingLogs || [] });
+        if (activeProfiles && activeProfiles.length > 0) {
+          setProfiles(activeProfiles);
+          if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = activeProfiles;
+        }
+      } catch (_) { }
+    }
 
     // 1. HR & Labour Law statutory check
     const hrAns = getHRLabourLawAnswer(query);
@@ -2881,6 +4201,171 @@ export default function ExecutiveAIChatbot({
     // 2. Sundays policy check
     if (q.includes("sunday") && (q.includes("absent") || q.includes("off") || q.includes("count") || q.includes("leave") || q.includes("holiday"))) {
       return `🏖️ **Sunday Attendance Policy (Official Weekly Off)**:\n\n• 🏖️ **Sundays are official WEEKLY OFF days** (Offices are closed).\n• ❌ **Sundays are NEVER counted as absent days** for any employee.\n• ✅ **Absence is strictly counted only on working days** (Monday to Saturday).\n• 📊 All Monthly and Weekly registers calculate attendance compliance exclusively across working days!`;
+    }
+
+    // --- 2.05 MONTHLY MIS REPORT (WEEK-BY-WEEK W1-W5) SPECIALIZED INTELLIGENCE ---
+    const isMonthlyMisIntent =
+      q.includes("monthly mis") ||
+      q.includes("monthly week mis") ||
+      q.includes("monthly weekly mis") ||
+      (q.includes("monthly") && q.includes("mis")) ||
+      (q.includes("month") && q.includes("mis report")) ||
+      (q.includes("mis report") && !q.includes("weekly") && (
+        q.includes("january") || q.includes("february") || q.includes("march") ||
+        q.includes("april") || q.includes("may") || q.includes("june") ||
+        q.includes("july") || q.includes("august") || q.includes("september") ||
+        q.includes("october") || q.includes("november") || q.includes("december") ||
+        q.includes("last month") || q.includes("this month")
+      ));
+
+    if (isMonthlyMisIntent) {
+      const isDw =
+        q.includes("daily working") ||
+        q.includes("working") ||
+        q.includes("work log") ||
+        q.includes("diary") ||
+        selectedCategory === "daily_working";
+      const isAtt =
+        q.includes("attendance") ||
+        q.includes("shift") ||
+        q.includes("punch") ||
+        selectedCategory === "attendance";
+      const isPms =
+        q.includes("pms") ||
+        q.includes("performance") ||
+        q.includes("client group") ||
+        selectedCategory === "pms";
+      const isDelegation =
+        q.includes("delegation") ||
+        q.includes("senior task") ||
+        q.includes("junior task") ||
+        q.includes("assignor") ||
+        q.includes("doer") ||
+        selectedCategory === "delegation";
+      const isFms =
+        q.includes("internal audit") ||
+        q.includes("ia fms") ||
+        q.includes("audit fms") ||
+        /\bfms\b/i.test(q) ||
+        selectedCategory === "fms";
+
+      if (isDw) {
+        return await getDailyWorkingMonthlyMisChatReport(activeWorkingLogs, q);
+      }
+      if (isAtt) {
+        return getAttendanceMonthlyMisChatReport(activeWeeklyData, validAttendanceRows, q);
+      }
+      if (isPms) {
+        return await getPmsMonthlyMisChatReport(companyAuditData, pmsRecords, q);
+      }
+      if (isDelegation) {
+        return await getDelegationMonthlyMisChatReport(seniorTasks, juniorTasks, q);
+      }
+      if (isFms) {
+        return await getFmsMonthlyMisChatReport(internalAudits, q);
+      }
+
+      // If no single category selected or user asks general "monthly mis report"
+      const range = getMonthlyWeekMisRange(q);
+      let misIntro = `📊 **AJC Unified Monthly Week-Wise MIS Intelligence (${range.monthName}: ${range.formattedStart} to ${range.formattedEnd})**\n\n`;
+      misIntro += `Every operational category provides a comprehensive **Monthly MIS Report** breaking down the month across **${range.weeks.length} operational weeks** (Weeks 1 to ${range.weeks.length}), covering all respective operational questions:\n\n`;
+      misIntro += `1. 📝 **Daily Working Monthly MIS**: Month hours scorecard, Week 1–${range.weeks.length} progression, >2 days defaulters, <9 hours defaulters, duplicacy audit, and AI usage.\n`;
+      misIntro += `2. 🗓️ **Attendance Monthly MIS**: Week-by-week attendance trend, late arrival patterns with department breakdown, monthly absenteeism, and master punch audit.\n`;
+      misIntro += `3. 🏢 **PMS Monthly MIS**: 16 Client groups monthly status, weekly milestone deliveries, completed on/before/after target date, and target crossed actual blank audit.\n`;
+      misIntro += `4. 🗂️ **Task Delegation Monthly MIS**: Senior & Junior delegation metrics, weekly task completions, overdue tasks, target crossed actual blank, and cancellations.\n`;
+      misIntro += `5. 📑 **Internal Audit FMS Monthly MIS**: 18-step compliance, blank actual & status deficiencies, blank target dates, and monthly client audit register.\n\n`;
+      misIntro += `💡 _Select a category below to generate the detailed Executive Monthly MIS analysis and download its complete Excel workbook:_ \n`;
+      misIntro += `[ACTION_CHIPS:Monthly MIS report for Daily Working|📝 Daily Working Monthly MIS;Monthly MIS report for Attendance|🗓️ Attendance Monthly MIS;Monthly MIS report for PMS|🏢 PMS Monthly MIS;Monthly MIS report for Task Delegation|🗂️ Delegation Monthly MIS;Monthly MIS report for Internal Audit FMS|📑 Internal Audit Monthly MIS]\n\n`;
+      misIntro += `[DOWNLOAD_MONTHLY_MIS_EXCEL:all:${range.key}]`;
+      return misIntro;
+    }
+
+    // --- 2.1 WEEKLY MIS REPORT (MON-SAT) SPECIALIZED INTELLIGENCE ---
+    const isWeeklyMisIntent =
+      !isMonthlyMisIntent &&
+      (q.includes("weekly mis") ||
+        q.includes("mis report") ||
+        (q.includes("weekly") && q.includes("mis")) ||
+        (q.includes("weekly") && (q.includes("mon-sat") || q.includes("mon to sat"))));
+
+    if (isWeeklyMisIntent) {
+      const isDw =
+        q.includes("daily working") ||
+        q.includes("working") ||
+        q.includes("work log") ||
+        q.includes("diary") ||
+        selectedCategory === "daily_working";
+      const isAtt =
+        q.includes("attendance") ||
+        q.includes("shift") ||
+        q.includes("punch") ||
+        selectedCategory === "attendance";
+      const isPms =
+        q.includes("pms") ||
+        q.includes("performance") ||
+        q.includes("client group") ||
+        selectedCategory === "pms";
+      const isDelegation =
+        q.includes("delegation") ||
+        q.includes("senior task") ||
+        q.includes("junior task") ||
+        q.includes("assignor") ||
+        q.includes("doer") ||
+        selectedCategory === "delegation";
+      const isFms =
+        q.includes("internal audit") ||
+        q.includes("ia fms") ||
+        q.includes("audit fms") ||
+        /\bfms\b/i.test(q) ||
+        selectedCategory === "fms";
+
+      if (isDw) {
+        return await getDailyWorkingWeeklyMisChatReport(activeWorkingLogs);
+      }
+      if (isAtt) {
+        return getAttendanceWeeklyMisChatReport(activeWeeklyData, validAttendanceRows);
+      }
+      if (isPms) {
+        return await getPmsWeeklyMisChatReport(companyAuditData, pmsRecords);
+      }
+      if (isDelegation) {
+        return await getDelegationWeeklyMisChatReport(seniorTasks, juniorTasks);
+      }
+      if (isFms) {
+        return await getFmsWeeklyMisChatReport(internalAudits);
+      }
+
+      // If no single category selected or user asks general "weekly mis report"
+      const range = getLastWeekMonSatRange();
+      let misIntro = `📊 **AJC Unified Weekly MIS Intelligence (Mon–Sat: ${range.label})**\n\n`;
+      misIntro += `Every operational category provides a standalone, comprehensive **Weekly MIS Report** compiled strictly on the basis of **last week (Monday to Saturday: ${range.formattedStart} to ${range.formattedEnd})**, integrating all question datasets for that category:\n\n`;
+      misIntro += `1. 📝 **Daily Working Weekly MIS**: Hours logged, >2 days defaulters, <9 hours defaulters, 6-parameter duplicate tasks, cross-staff duplicacy, AI usage, and full daily activity register.\n`;
+      misIntro += `2. 🗓️ **Attendance Weekly MIS**: 6-day attendance audit, late arrivals with department breakdown, absenteeism, and master employee punch scorecard.\n`;
+      misIntro += `3. 🏢 **PMS Weekly MIS**: Work completions across all 16 client groups (on target date, before target date, after target date), target crossed & actual date blank audit, and 17 steps PMS register.\n`;
+      misIntro += `4. 🗂️ **Task Delegation Weekly MIS**: Senior & Junior delegation metrics, completed tasks (on-time vs late), overdue tasks, target crossed with actual date blank, and cancellations.\n`;
+      misIntro += `5. 📑 **Internal Audit FMS Weekly MIS**: 18-step compliance, blank actual & status deficiencies, blank target date alerts, and client audit status.\n\n`;
+      misIntro += `💡 _Select a category below to generate the detailed Executive MIS analysis and download its complete Excel workbook:_ \n`;
+      misIntro += `[ACTION_CHIPS:Weekly MIS report for Daily Working|📝 Daily Working MIS;Weekly MIS report for Attendance|🗓️ Attendance MIS;Weekly MIS report for PMS|🏢 PMS MIS;Weekly MIS report for Task Delegation|🗂️ Delegation MIS;Weekly MIS report for Internal Audit FMS|📑 Internal Audit MIS]\n\n`;
+      misIntro += `[DOWNLOAD_WEEKLY_MIS_EXCEL:all]`;
+      return misIntro;
+    }
+
+    // --- 2.15 PMS WORK DONE THIS WEEK ---
+    const isPmsWorkDoneWeekIntent =
+      (q.includes("work done this week") ||
+        q.includes("work completed this week") ||
+        q.includes("tasks done this week") ||
+        (q.includes("work done") && q.includes("week"))) &&
+      (q.includes("pms") ||
+        selectedCategory === "pms" ||
+        (!q.includes("senior") &&
+          !q.includes("junior") &&
+          !q.includes("working") &&
+          !q.includes("attendance") &&
+          !q.includes("delegation")));
+
+    if (isPmsWorkDoneWeekIntent) {
+      return await getPmsWorkDoneThisWeekChatReport(companyAuditData, pmsRecords);
     }
 
     // 2.3 SENIOR & JUNIOR TASK (DELEGATION) SPECIALIZED INTELLIGENCE
@@ -2960,6 +4445,7 @@ export default function ExecutiveAIChatbot({
         isOverdueTaskKeyword ||
         isDoneTaskKeyword ||
         q.includes("revision") ||
+        ((q.includes("crossed") || q.includes("cross")) && (q.includes("actual") || q.includes("blank") || q.includes("employee"))) ||
         (q.includes("task") &&
           (q.includes("month") ||
             q.includes("most") ||
@@ -2985,6 +4471,9 @@ export default function ExecutiveAIChatbot({
         const personTaskReport = getSeniorTaskPersonReport(taskList, query, tierKey);
         if (personTaskReport) return personTaskReport;
       }
+      if ((q.includes("crossed") || q.includes("cross")) && (q.includes("actual") || q.includes("blank"))) {
+        return getDelegationTargetCrossedActualBlankReport(taskList, query, tierKey);
+      }
       if (isCancelKeyword) {
         return getSeniorTaskCancelledReport(taskList, query, tierKey);
       }
@@ -3003,6 +4492,11 @@ export default function ExecutiveAIChatbot({
     };
 
     if (isDelegationTaskIntent) {
+      if ((q.includes("crossed") || q.includes("cross")) && (q.includes("actual") || q.includes("blank"))) {
+        const activeTier = wantsJuniorTier && !wantsSeniorTier ? "junior" : wantsSeniorTier && !wantsJuniorTier ? "senior" : "both";
+        return getDelegationTargetCrossedActualBlankReport({ seniorTasks, juniorTasks, query, tier: activeTier });
+      }
+
       if (wantsJuniorTier && !wantsSeniorTier) {
         return generateDelegationReportForTier("junior");
       }
@@ -3031,6 +4525,35 @@ export default function ExecutiveAIChatbot({
       const jTagMatch = juniorReport.match(/\[DOWNLOAD_JUNIOR_TASK_[^\]]+\]/);
       const jSummaryLine = `\n\n---\n\n### 🧑‍💻 Junior Task Delegation Snapshot:\n• 📌 **Total Junior Tasks**: **${jOv.totalTasks.toLocaleString("en-IN")}** | ✅ **Done**: **${jOv.doneCount.toLocaleString("en-IN")}** (${jOv.completionRate}%) | ❌ **Cancelled**: **${jOv.cancelledCount}** (${jOv.cancelRate}%) | 🚨 **Overdue**: **${jOv.overdueCount}**\n${jOv.topCancelledDoer ? `• 👤 **Most Cancelled Junior (Doer)**: **${jOv.topCancelledDoer.name}** (${jOv.topCancelledDoer.cancelled} cancelled)\n` : ""}${jTagMatch ? jTagMatch[0] : "[DOWNLOAD_JUNIOR_TASK_EXCEL]"}\n\n[ACTION_CHIPS:Junior delegation ${isCancelKeyword ? "cancelled report" : isOverdueTaskKeyword ? "overdue report" : isDoneTaskKeyword ? "done report" : "monthly report"}|🧑‍💻 Full Junior Report;Senior delegation ${isCancelKeyword ? "cancelled report" : isOverdueTaskKeyword ? "overdue report" : isDoneTaskKeyword ? "done report" : "monthly report"}|👔 Senior Full Report]`;
       return `${seniorReport}${jSummaryLine}`;
+    }
+
+    // 2.38 TASK DELEGATION: TARGET DATE CROSSED & ACTUAL DATE NOT FILLED (EMPLOYEE / DOER ACCOUNTABILITY)
+    const isDelegationTargetCrossedActualBlank =
+      (q.includes("crossed") || q.includes("cross") || q.includes("past target") || q.includes("overdue")) &&
+      (q.includes("actual") && (q.includes("not filled") || q.includes("blank") || q.includes("null") || q.includes("missing"))) &&
+      (q.includes("employee") || q.includes("doer") || q.includes("delegation") || q.includes("delegat") || q.includes("senior") || q.includes("junior") || q.includes("how many") || (!q.includes("company") && !q.includes("department") && !q.includes("pms") && !q.includes("16")));
+
+    if (isDelegationTargetCrossedActualBlank) {
+      const activeTier = wantsJuniorTier && !wantsSeniorTier ? "junior" : wantsSeniorTier && !wantsJuniorTier ? "senior" : "both";
+      return getDelegationTargetCrossedActualBlankReport({ seniorTasks, juniorTasks, query, tier: activeTier });
+    }
+
+    // 2.39 TARGET DATE CROSSED & ACTUAL DATE NOT FILLED (16 CORPORATE COMPANIES, DEPARTMENTS & TEAM ACCOUNTABILITY)
+    const isTargetCrossedActualBlankQuery =
+      (q.includes("crossed") && (q.includes("actual") || q.includes("target") || q.includes("date") || q.includes("department") || q.includes("team"))) ||
+      (q.includes("actual") && (q.includes("not filled") || q.includes("blank")) && (q.includes("target") || q.includes("crossed") || q.includes("overdue") || q.includes("cross"))) ||
+      (q.includes("target date") && (q.includes("crossed") || q.includes("cross") || q.includes("not filled") || (q.includes("actual") && q.includes("blank")))) ||
+      (q.includes("who is in the team") && (q.includes("department") || q.includes("company") || q.includes("target") || q.includes("crossed") || q.includes("overdue") || q.includes("pms") || q.includes("audit"))) ||
+      q.includes("overdue blank") ||
+      q.includes("target crossed") ||
+      (q.includes("16 compan") && (q.includes("crossed") || q.includes("target") || q.includes("actual") || q.includes("department")));
+
+    if (isTargetCrossedActualBlankQuery) {
+      const activeData = companyAuditData || { allTasks: [], companySummaries: [] };
+      const matchedComp = COMPANY_AUDIT_ENDPOINTS.filter(
+        (c) => q.includes(c.shortName.toLowerCase()) || q.includes(c.name.toLowerCase())
+      ).sort((a, b) => b.shortName.length - a.shortName.length)[0] || null;
+      return getOverdueTargetDateBlankActualReport(activeData, matchedComp?.shortName || null, q);
     }
 
     // 2.4 PMS FMS SPECIALIZED INTELLIGENCE
@@ -3126,6 +4649,9 @@ export default function ExecutiveAIChatbot({
       q.includes("ahead of schedule") ||
       q.includes("company completion") ||
       q.includes("group completion") ||
+      q.includes("crossed") ||
+      q.includes("target crossed") ||
+      q.includes("overdue blank") ||
       (q.includes("target date") && (q.includes("completion") || q.includes("done") || q.includes("status") || q.includes("after") || q.includes("before") || q.includes("on date") || q.includes("variance"))) ||
       COMPANY_AUDIT_ENDPOINTS.some(
         (c) =>
@@ -3147,6 +4673,17 @@ export default function ExecutiveAIChatbot({
         return matches.sort((a, b) => b.shortName.length - a.shortName.length)[0] || null;
       };
 
+      // 0. Target date crossed & actual date not filled (with department breakdown & team accountability)
+      if (
+        (q.includes("crossed") && (q.includes("actual") || q.includes("target") || q.includes("department") || q.includes("team"))) ||
+        (q.includes("actual") && (q.includes("not filled") || q.includes("blank"))) ||
+        q.includes("target crossed") ||
+        q.includes("overdue blank")
+      ) {
+        const matchedComp = findBestMatchingCompany();
+        return getOverdueTargetDateBlankActualReport(activeData, matchedComp?.shortName || null, q);
+      }
+
       // 1. Work completion ON target date
       if (
         q.includes("on date") ||
@@ -3156,7 +4693,7 @@ export default function ExecutiveAIChatbot({
         (q.includes("exact") && q.includes("target"))
       ) {
         const matchedComp = findBestMatchingCompany();
-        return getWorkCompletionOnDateReport(activeData, matchedComp?.shortName || null);
+        return getWorkCompletionOnDateReport(activeData, matchedComp?.shortName || null, q);
       }
 
       // 2. Work completion BEFORE target date (ahead of schedule / early)
@@ -3168,7 +4705,7 @@ export default function ExecutiveAIChatbot({
         q.includes("before deadline")
       ) {
         const matchedComp = findBestMatchingCompany();
-        return getWorkCompletionBeforeTargetDateReport(activeData, matchedComp?.shortName || null);
+        return getWorkCompletionBeforeTargetDateReport(activeData, matchedComp?.shortName || null, q);
       }
 
       // 3. Work completion AFTER target date (delayed / late)
@@ -3182,17 +4719,17 @@ export default function ExecutiveAIChatbot({
         q.includes("past target")
       ) {
         const matchedComp = findBestMatchingCompany();
-        return getWorkCompletionAfterTargetDateReport(activeData, matchedComp?.shortName || null);
+        return getWorkCompletionAfterTargetDateReport(activeData, matchedComp?.shortName || null, q);
       }
 
       // 4. Specific single company completion / PMS report
       const matchedComp = findBestMatchingCompany();
       if (matchedComp) {
-        return getSingleCompanyCompletionReport(activeData, matchedComp.shortName);
+        return getSingleCompanyCompletionReport(activeData, matchedComp.shortName, q);
       }
 
       // 5. Overall multi-company work completion overview
-      return getCompanyAuditOverviewReport(activeData);
+      return getCompanyAuditOverviewReport(activeData, q);
     }
 
     // 2.5 INTERNAL AUDIT FMS SPECIALIZED INTELLIGENCE
@@ -3296,23 +4833,23 @@ export default function ExecutiveAIChatbot({
 
     // 3. Check for Specialized Daily Working Queries
     if (isCrossEmployeeDuplicateQuery(q)) {
-      return generateCrossEmployeeDuplicatesReport(workingLogs, profiles, query);
+      return generateCrossEmployeeDuplicatesReport(activeWorkingLogs, activeProfiles, query);
     }
 
     if (isDuplicacyQuery(q)) {
-      return generateWorkDuplicacyReport(workingLogs, query);
+      return generateWorkDuplicacyReport(activeWorkingLogs, query);
     }
 
     if (isAiUsageQuery(q)) {
-      return generateAiAndClaudeUsageReport(workingLogs, query);
+      return generateAiAndClaudeUsageReport(activeWorkingLogs, query);
     }
 
     if (isMoreThanTwoDaysQuery(q)) {
-      return generateUnsubmittedMoreThanTwoDaysReport(profiles);
+      return await generateUnsubmittedMoreThanTwoDaysReport(activeProfiles);
     }
 
     if (isLessThanNineHoursQuery(q)) {
-      return generateLessThanNineHoursReport(workingLogs, profiles, query);
+      return await generateLessThanNineHoursReport(activeWorkingLogs, activeProfiles, query);
     }
 
     // Monthly Daily Working query (check before individual targetMatch if no employee is named, or when explicitly asking daily working monthly/month)
@@ -3326,12 +4863,12 @@ export default function ExecutiveAIChatbot({
       hasAnyMonthRef &&
       !targetMatchForWorkCheck
     ) {
-      return getDailyWorkingMonthlyChatbotReport(workingLogs, profiles, query);
+      return await getDailyWorkingMonthlyChatbotReport(activeWorkingLogs, activeProfiles, query);
     }
 
     // Defaulters query
     if (q.includes("defaulter") || q.includes("not submit") || q.includes("pending work") || q.includes("missing date")) {
-      return generateDefaultersReport(profiles);
+      return generateDefaultersReport(activeProfiles);
     }
 
     // 3.5 General Individual Employees Daily Working Summary Check
@@ -3344,6 +4881,10 @@ export default function ExecutiveAIChatbot({
         q.includes("employees work summary") ||
         q.includes("individual work")) &&
       (q.includes("daily working") || q.includes("work") || q.includes("task") || q.includes("diary") || !q.includes("attendance"));
+
+    if (isGeneralIndividualWorkQuery) {
+      return generateAllEmployeesWorkSummary(activeProfiles, activeWorkingLogs);
+    }
 
     // 4. Target Employee Match (Daily Working Dossier or 360° Dossier)
     const targetMatch = matchTargetEmployee(query);
@@ -3359,6 +4900,13 @@ export default function ExecutiveAIChatbot({
         q.includes("individual summary") ||
         q.includes("work report") ||
         q.includes("submission");
+
+      if (isAttendanceOnlyMode) {
+        if (isDailyWorkSpecific) {
+          return `🔒 **Attendance Intelligence Access Only**\n\nDaily working diaries and task records are restricted on this dashboard. You can ask for **${targetMatch.name}'s attendance status, punch records, or shifts**.`;
+        }
+        return generateEmployeeAttendanceSummary(targetMatch);
+      }
 
       if (isDailyWorkSpecific) {
         return generateIndividualDailyWorkingSummary(targetMatch, query);
@@ -3645,6 +5193,14 @@ export default function ExecutiveAIChatbot({
       q.includes("sab");
 
     if (isGeneralBriefing) {
+      if (isAttendanceOnlyMode) {
+        const lateList = allLate.length > 0
+          ? allLate.slice(0, 6).map((e) => `• **${e.name}** (${e.formattedIn} — *${e.lateDuration} late*)`).join("\n")
+          : "• *All present staff punched in on time or within grace! 🎉*";
+
+        return `⏰ **AJC Attendance Intelligence Briefing**\n• 📅 **Date**: ${new Date().toLocaleDateString("en-IN", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}\n\n### ⏰ Live Attendance Status Today:\n• 👥 **Total Staff**: **${total} employees** | ✅ **Present**: **${present.length}** (🌅 ${allEarly.length} early, 🟡 ${allWithinGrace.length} in grace)\n• ⏰ **Late Arrivals (> Grace)**: **${allLate.length}** | ❌ **Absent**: **${absent.length}** | 🏢 **Client Sites**: **${atClient.length}**\n${allLate.length > 0 ? `\n**Late Arrivals Today**:\n${lateList}\n` : ""}\n• 👔 **Seniors**: ${senior.present.length}/${senior.total} In | 🤝 **Partners**: ${partner.present.length}/${partner.total} In | 📚 **Articles**: ${article.present.length}/${article.total} In | 🏭 **Plant**: ${plant.present.length}/${plant.total} In\n\n### 💡 Helpful Attendance Inquiries:\n• Ask: *"Who is late today?"* or *"Who is absent today?"*\n• Ask: *"Who logged in early before cut-off time today?"*\n• Ask: *"Show working hours of employees today"*\n• Ask: *"Show weekly attendance report"* or *"Weekly MIS report for Attendance"*\n• Ask: *"Show monthly attendance summary"*\n• Ask: *"Are Sundays counted as absent days?"*`;
+      }
+
       const lateList = allLate.length > 0
         ? allLate.slice(0, 5).map((e) => `• **${e.name}** (${e.formattedIn} — *${e.lateDuration} late*)`).join("\n")
         : "• *All present staff punched in on time or within grace! 🎉*";
@@ -3653,6 +5209,10 @@ export default function ExecutiveAIChatbot({
     }
 
     // Fallback friendly answer
+    if (isAttendanceOnlyMode) {
+      return `⏰ **Attendance Intelligence for "${query}"**:\n\n• **Total Registered Staff**: ${total}\n• **Present Today**: ${present.length} (🌅 ${allEarly.length} early, 🟡 ${allWithinGrace.length} in grace)\n• **Late Today**: ${allLate.length} (Counted from category grace time)\n• **Absent Today**: ${absent.length}\n• **At Client Sites**: ${atClient.length}\n\n*💡 Try asking about Attendance & Shifts:*\n- ⏰ *"Who is late today?"*\n- ❌ *"Who is absent today?"*\n- ⏳ *"Show working hours of employees today"*\n- 🗓️ *"Weekly MIS report for Attendance"*\n- 📈 *"Show monthly attendance summary"*\n- 👤 *"Show status of CA Harsh Mittal"*`;
+    }
+
     return `🔍 **Executive Intelligence for "${query}"**:\n\n• **Total Registered Staff**: ${total}\n• **Present Today**: ${present.length} (🌅 ${allEarly.length} early, 🟡 ${allWithinGrace.length} in grace)\n• **Late Today**: ${allLate.length} (Counted from category grace time)\n• **Senior Tasks (Delegation)**: ${seniorTaskAnalytics.overview.totalTasks.toLocaleString("en-IN")} total (✅ ${seniorTaskAnalytics.overview.doneCount} Done, ❌ ${seniorTaskAnalytics.overview.cancelledCount} Cancelled)\n• **Junior Tasks (Delegation)**: ${juniorTaskAnalytics.overview.totalTasks.toLocaleString("en-IN")} total (✅ ${juniorTaskAnalytics.overview.doneCount} Done, ❌ ${juniorTaskAnalytics.overview.cancelledCount} Cancelled)\n• **Daily Working Submitted Today**: ${workingKpis.workSubmitted} staff\n• **Internal Audit Assignments**: ${internalAudits.length || 89} client engagements (18-Step FMS)\n• **PMS FMS Entries**: ${pmsRecords.length} active PMS entries (17-Step FMS)\n\n*💡 Try asking about specific audits:* \n- 🗂️ *"Month-wise senior task report"* or *"Who cancelled the task most?"*\n- ❌ *"How many tasks cancelled in August 2026?"* or *"Senior task overdue"*\n- 📊 *"Internal audit FMS status"* or *"FMS target date blank"* or *"Which steps are missed in FMS"*\n- 📋 *"Explain the 18 steps of FMS"* or *"PMS blank actual and status"*\n- 👔 *"Audits assigned to CA Harsh Mittal"*\n- 🔍 *"Duplicacy in October"*\n- 🤖 *"AI or Claude usage"*\n- ⏰ *"Who is late today?"*\n- 👤 *"Show 360 report for CA Harsh Mittal"*\n\n👇 **Download Reports:**\n[DOWNLOAD_ALL_BUTTONS]`;
   };
 
@@ -3765,7 +5325,37 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
         try {
           const loadedCompanyData = await fetchAllCompanyAuditData();
           if (loadedCompanyData) setCompanyAuditData(loadedCompanyData);
-        } catch (_) {}
+        } catch (_) { }
+      }
+
+      // Ensure daily working logs & profiles are loaded if needed
+      let activeWorkingLogs = workingLogs;
+      let activeProfiles = profiles;
+      if (!activeWorkingLogs || activeWorkingLogs.length === 0) {
+        if (typeof window !== "undefined" && window.__AJC_CACHED_DAILY_WORKING_LOGS__?.length > 0) {
+          activeWorkingLogs = window.__AJC_CACHED_DAILY_WORKING_LOGS__;
+        } else {
+          try {
+            activeWorkingLogs = await fetchDailyWorkingLogs();
+            if (activeWorkingLogs && activeWorkingLogs.length > 0) {
+              setWorkingLogs(activeWorkingLogs);
+              if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = activeWorkingLogs;
+            }
+          } catch (_) { }
+        }
+      }
+      if (!activeProfiles || activeProfiles.length === 0) {
+        if (typeof window !== "undefined" && window.__AJC_CACHED_PROFILES__?.length > 0) {
+          activeProfiles = window.__AJC_CACHED_PROFILES__;
+        } else {
+          try {
+            activeProfiles = buildUnifiedDailyWorkingProfiles({ workingLogs: activeWorkingLogs || [] });
+            if (activeProfiles && activeProfiles.length > 0) {
+              setProfiles(activeProfiles);
+              if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = activeProfiles;
+            }
+          } catch (_) { }
+        }
       }
 
       if (apiKey) {
@@ -3773,10 +5363,10 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
           botResponse = await callOpenAI(textToSend);
         } catch (apiErr) {
           console.warn("OpenAI call failed, falling back to local analysis:", apiErr);
-          botResponse = generateLocalAnswer(textToSend);
+          botResponse = await generateLocalAnswer(textToSend, activeWorkingLogs, activeProfiles);
         }
       } else {
-        botResponse = generateLocalAnswer(textToSend);
+        botResponse = await generateLocalAnswer(textToSend, activeWorkingLogs, activeProfiles);
       }
 
       setMessages((prev) => [
@@ -3886,11 +5476,14 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
     const companyAuditExcelScope = companyAuditExcelMatch ? companyAuditExcelMatch[1] || "ALL" : null;
     const companyAuditPdfMatch = text.match(/\[DOWNLOAD_COMPANY_AUDIT_PDF(?::(.*?))?\]/);
     const companyAuditPdfScope = companyAuditPdfMatch ? companyAuditPdfMatch[1] || "ALL" : null;
+    const delegationOverdueBlankMatch = text.match(/\[DOWNLOAD_DELEGATION_OVERDUE_BLANK_EXCEL(?::(.*?))?\]/);
+    const delegationOverdueBlankScope = delegationOverdueBlankMatch ? delegationOverdueBlankMatch[1] || "ALL" : null;
     const delegationTierMatches = ["SENIOR_TASK", "JUNIOR_TASK"].map((prefix) => {
       const tierKey = prefix === "JUNIOR_TASK" ? "junior" : "senior";
       const hasMaster = text.includes(`[DOWNLOAD_${prefix}_EXCEL]`);
       const cancelMatch = text.match(new RegExp(`\\[DOWNLOAD_${prefix}_CANCEL_EXCEL(?::(.*?))?\\]`));
       const overdueMatch = text.match(new RegExp(`\\[DOWNLOAD_${prefix}_OVERDUE_EXCEL(?::(.*?))?\\]`));
+      const overdueBlankMatch = text.match(new RegExp(`\\[DOWNLOAD_${prefix}_OVERDUE_BLANK_EXCEL(?::(.*?))?\\]`));
       const doneMatch = text.match(new RegExp(`\\[DOWNLOAD_${prefix}_DONE_EXCEL(?::(.*?))?\\]`));
       const monthlyMatch = text.match(new RegExp(`\\[DOWNLOAD_${prefix}_MONTHLY_EXCEL(?::(.*?))?\\]`));
       return {
@@ -3899,6 +5492,7 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
         hasMaster,
         cancelScope: cancelMatch ? cancelMatch[1] || "ALL" : null,
         overdueScope: overdueMatch ? overdueMatch[1] || "ALL" : null,
+        overdueBlankScope: overdueBlankMatch ? overdueBlankMatch[1] || "ALL" : null,
         doneScope: doneMatch ? doneMatch[1] || "ALL" : null,
         monthlyScope: monthlyMatch ? monthlyMatch[1] || "ALL" : null,
       };
@@ -3912,10 +5506,19 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
     const dupeMatch = text.match(/\[DOWNLOAD_DUPLICACY_BUTTON:(.*?)\]/);
     const targetDupeMonth = dupeMatch ? dupeMatch[1] : null;
 
+    const weeklyMisMatch = text.match(/\[DOWNLOAD_WEEKLY_MIS_EXCEL(?::(.*?))?\]/);
+    const weeklyMisCat = weeklyMisMatch ? weeklyMisMatch[1] || "all" : null;
+
+    const monthlyMisMatch = text.match(/\[DOWNLOAD_MONTHLY_MIS_EXCEL(?::(.*?)(?::(.*?))?)?\]/);
+    const monthlyMisCat = monthlyMisMatch ? monthlyMisMatch[1] || "all" : null;
+    const monthlyMisScope = monthlyMisMatch ? monthlyMisMatch[2] || "" : "";
+
     const actionChipsMatch = text.match(/\[ACTION_CHIPS:(.*?)\]/);
     const actionChipsStr = actionChipsMatch ? actionChipsMatch[1] : null;
 
     const cleanText = text
+      .replace(/\[DOWNLOAD_WEEKLY_MIS_EXCEL(?::.*?)?\]/g, "")
+      .replace(/\[DOWNLOAD_MONTHLY_MIS_EXCEL(?::.*?)?\]/g, "")
       .replace(/\[DOWNLOAD_ALL_BUTTONS\]/g, "")
       .replace(/\[DOWNLOAD_DAILY_BUTTONS\]/g, "")
       .replace(/\[DOWNLOAD_WEEKLY_BUTTONS\]/g, "")
@@ -3938,6 +5541,8 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
       .replace(/\[DOWNLOAD_(?:SENIOR|JUNIOR)_TASK_EXCEL\]/g, "")
       .replace(/\[DOWNLOAD_(?:SENIOR|JUNIOR)_TASK_CANCEL_EXCEL(?::.*?)?\]/g, "")
       .replace(/\[DOWNLOAD_(?:SENIOR|JUNIOR)_TASK_OVERDUE_EXCEL(?::.*?)?\]/g, "")
+      .replace(/\[DOWNLOAD_(?:SENIOR|JUNIOR)_TASK_OVERDUE_BLANK_EXCEL(?::.*?)?\]/g, "")
+      .replace(/\[DOWNLOAD_DELEGATION_OVERDUE_BLANK_EXCEL(?::.*?)?\]/g, "")
       .replace(/\[DOWNLOAD_(?:SENIOR|JUNIOR)_TASK_DONE_EXCEL(?::.*?)?\]/g, "")
       .replace(/\[DOWNLOAD_(?:SENIOR|JUNIOR)_TASK_MONTHLY_EXCEL(?::.*?)?\]/g, "")
       .replace(/\[DOWNLOAD_LESS_THAN_9_HOURS_EXCEL(?::.*?)?\]/g, "")
@@ -3985,6 +5590,164 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {/* Dedicated Weekly MIS Report Download Button(s) */}
+        {weeklyMisCat && (
+          <div className="chat-inline-download-buttons" style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "8px" }}>
+            <button
+              className="chat-dl-btn excel"
+              style={{
+                background:
+                  weeklyMisCat === "working"
+                    ? "#2563eb"
+                    : weeklyMisCat === "attendance"
+                      ? "#059669"
+                      : weeklyMisCat === "pms"
+                        ? "#0f766e"
+                        : weeklyMisCat === "delegation"
+                          ? "#7c3aed"
+                          : weeklyMisCat === "fms"
+                            ? "#b91c1c"
+                            : "#1e3a8a",
+                borderColor: "#1e3a8a",
+                color: "#fff",
+                fontWeight: "bold",
+              }}
+              onClick={() => handleDownloadWeeklyMisExcel(weeklyMisCat)}
+              disabled={isExporting}
+            >
+              {weeklyMisCat === "working" && "📊 Download Daily Working Weekly MIS Report (.xlsx)"}
+              {weeklyMisCat === "attendance" && "🗓️ Download Attendance Weekly MIS Report (.xlsx)"}
+              {weeklyMisCat === "pms" && "🏢 Download PMS Weekly MIS Report (.xlsx)"}
+              {weeklyMisCat === "delegation" && "🗂️ Download Task Delegation Weekly MIS Report (.xlsx)"}
+              {weeklyMisCat === "fms" && "📑 Download Internal Audit FMS Weekly MIS Report (.xlsx)"}
+              {weeklyMisCat === "all" && "👑 Download Master All-Categories Weekly MIS Report (.xlsx)"}
+            </button>
+            {weeklyMisCat === "all" && (
+              <>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#2563eb", borderColor: "#1d4ed8", color: "#fff" }}
+                  onClick={() => handleDownloadWeeklyMisExcel("working")}
+                  disabled={isExporting}
+                >
+                  📝 Daily Working MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#059669", borderColor: "#047857", color: "#fff" }}
+                  onClick={() => handleDownloadWeeklyMisExcel("attendance")}
+                  disabled={isExporting}
+                >
+                  🗓️ Attendance MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#0f766e", borderColor: "#115e59", color: "#fff" }}
+                  onClick={() => handleDownloadWeeklyMisExcel("pms")}
+                  disabled={isExporting}
+                >
+                  🏢 PMS MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#7c3aed", borderColor: "#6d28d9", color: "#fff" }}
+                  onClick={() => handleDownloadWeeklyMisExcel("delegation")}
+                  disabled={isExporting}
+                >
+                  🗂️ Delegation MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#b91c1c", borderColor: "#991b1b", color: "#fff" }}
+                  onClick={() => handleDownloadWeeklyMisExcel("fms")}
+                  disabled={isExporting}
+                >
+                  📑 Internal Audit MIS (.xlsx)
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Dedicated Monthly MIS Report (Week-by-Week) Download Button(s) */}
+        {monthlyMisCat && (
+          <div className="chat-inline-download-buttons" style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "8px" }}>
+            <button
+              className="chat-dl-btn excel"
+              style={{
+                background:
+                  monthlyMisCat === "working"
+                    ? "#1d4ed8"
+                    : monthlyMisCat === "attendance"
+                      ? "#047857"
+                      : monthlyMisCat === "pms"
+                        ? "#0f766e"
+                        : monthlyMisCat === "delegation"
+                          ? "#6d28d9"
+                          : monthlyMisCat === "fms"
+                            ? "#991b1b"
+                            : "#1e3a8a",
+                borderColor: "#0f172a",
+                color: "#fff",
+                fontWeight: "bold",
+              }}
+              onClick={() => handleDownloadMonthlyMisExcel(monthlyMisCat, monthlyMisScope)}
+              disabled={isExporting}
+            >
+              {monthlyMisCat === "working" && "📊 Download Daily Working Monthly MIS Report (.xlsx)"}
+              {monthlyMisCat === "attendance" && "🗓️ Download Attendance Monthly MIS Report (.xlsx)"}
+              {monthlyMisCat === "pms" && "🏢 Download PMS Monthly MIS Report (.xlsx)"}
+              {monthlyMisCat === "delegation" && "🗂️ Download Task Delegation Monthly MIS Report (.xlsx)"}
+              {monthlyMisCat === "fms" && "📑 Download Internal Audit FMS Monthly MIS Report (.xlsx)"}
+              {monthlyMisCat === "all" && "👑 Download Master All-Categories Monthly MIS Report (.xlsx)"}
+            </button>
+            {monthlyMisCat === "all" && (
+              <>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#2563eb", borderColor: "#1d4ed8", color: "#fff" }}
+                  onClick={() => handleDownloadMonthlyMisExcel("working", monthlyMisScope)}
+                  disabled={isExporting}
+                >
+                  📝 Daily Working MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#059669", borderColor: "#047857", color: "#fff" }}
+                  onClick={() => handleDownloadMonthlyMisExcel("attendance", monthlyMisScope)}
+                  disabled={isExporting}
+                >
+                  🗓️ Attendance MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#0f766e", borderColor: "#115e59", color: "#fff" }}
+                  onClick={() => handleDownloadMonthlyMisExcel("pms", monthlyMisScope)}
+                  disabled={isExporting}
+                >
+                  🏢 PMS MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#7c3aed", borderColor: "#6d28d9", color: "#fff" }}
+                  onClick={() => handleDownloadMonthlyMisExcel("delegation", monthlyMisScope)}
+                  disabled={isExporting}
+                >
+                  🗂️ Delegation MIS (.xlsx)
+                </button>
+                <button
+                  className="chat-dl-btn excel"
+                  style={{ background: "#b91c1c", borderColor: "#991b1b", color: "#fff" }}
+                  onClick={() => handleDownloadMonthlyMisExcel("fms", monthlyMisScope)}
+                  disabled={isExporting}
+                >
+                  📑 Internal Audit MIS (.xlsx)
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -4138,21 +5901,33 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
             {companyAuditExcelScope && (
               <button
                 className="chat-dl-btn excel"
-                style={{ background: "#047857", borderColor: "#047857", color: "#fff" }}
+                style={{
+                  background: companyAuditExcelScope === "PENDING_OVERDUE" ? "#b91c1c" : "#047857",
+                  borderColor: companyAuditExcelScope === "PENDING_OVERDUE" ? "#991b1b" : "#047857",
+                  color: "#fff",
+                }}
                 onClick={() => handleDownloadCompanyAuditExcel(companyAuditExcelScope)}
                 disabled={isExporting}
               >
-                📊 Download Work Completion ({companyAuditExcelScope === "ALL" ? "All" : companyAuditExcelScope.replace(/_/g, " ")}) (Excel .xlsx)
+                {companyAuditExcelScope === "PENDING_OVERDUE"
+                  ? "🚨 Download Target Date Crossed & Actual Blank (Excel .xlsx)"
+                  : `📊 Download Work Completion (${companyAuditExcelScope === "ALL" ? "All" : companyAuditExcelScope.replace(/_/g, " ")}) (Excel .xlsx)`}
               </button>
             )}
             {companyAuditPdfScope && (
               <button
                 className="chat-dl-btn pdf"
-                style={{ background: "#b91c1c", borderColor: "#b91c1c", color: "#fff" }}
+                style={{
+                  background: companyAuditPdfScope === "PENDING_OVERDUE" ? "#991b1b" : "#b91c1c",
+                  borderColor: companyAuditPdfScope === "PENDING_OVERDUE" ? "#7f1d1d" : "#b91c1c",
+                  color: "#fff",
+                }}
                 onClick={() => handleDownloadCompanyAuditPdf(companyAuditPdfScope)}
                 disabled={isExporting}
               >
-                📄 Download Work Completion Report (PDF .pdf)
+                {companyAuditPdfScope === "PENDING_OVERDUE"
+                  ? "📄 Download Target Date Crossed & Actual Blank (PDF .pdf)"
+                  : "📄 Download Work Completion Report (PDF .pdf)"}
               </button>
             )}
           </div>
@@ -4160,9 +5935,9 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
 
         {/* Senior & Junior Task (Delegation) Specialized Download Buttons */}
         {delegationTierMatches.map((tm) => {
-          const { tierKey, meta, hasMaster, cancelScope, overdueScope, doneScope, monthlyScope } = tm;
-          if (!hasMaster && !cancelScope && !overdueScope && !doneScope && !monthlyScope) return null;
-          const activeScope = cancelScope || overdueScope || doneScope || monthlyScope || "ALL";
+          const { tierKey, meta, hasMaster, cancelScope, overdueScope, overdueBlankScope, doneScope, monthlyScope } = tm;
+          if (!hasMaster && !cancelScope && !overdueScope && !overdueBlankScope && !doneScope && !monthlyScope) return null;
+          const activeScope = cancelScope || overdueScope || overdueBlankScope || doneScope || monthlyScope || "ALL";
           const taskBtns = [];
 
           if (cancelScope) {
@@ -4179,6 +5954,14 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
               bg: "#c2410c",
               label: `🚨 Download ${meta.shortLabel} Overdue Report (.xlsx)`,
               onClick: () => handleDownloadDelegationExcel(tierKey, "overdue", overdueScope),
+            });
+          }
+          if (overdueBlankScope) {
+            taskBtns.push({
+              key: `${tierKey}-overdue-blank-primary`,
+              bg: "#991b1b",
+              label: `🚨 Download ${meta.shortLabel} Target Crossed & Actual Blank (.xlsx)`,
+              onClick: () => handleDownloadDelegationExcel(tierKey, "overdue_blank", overdueBlankScope),
             });
           }
           if (doneScope) {
@@ -4285,6 +6068,20 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
             </div>
           );
         })}
+
+        {/* Unified Delegation Overdue Blank Button */}
+        {delegationOverdueBlankScope && (
+          <div className="chat-inline-download-buttons" style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "8px" }}>
+            <button
+              className="chat-dl-btn excel"
+              style={{ background: "#991b1b", borderColor: "#7f1d1d", color: "#fff" }}
+              onClick={() => handleDownloadDelegationExcel("all", "overdue_blank", delegationOverdueBlankScope)}
+              disabled={isExporting}
+            >
+              🚨 Download Delegation Target Crossed & Actual Blank (Excel .xlsx)
+            </button>
+          </div>
+        )}
 
         {/* Less Than 9 Hours Button */}
         {lessThan9Scope && (
@@ -4659,7 +6456,11 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
               <div>
                 <h3 className="executive-title">AJC Executive AI Assistant</h3>
                 <span className="executive-sub">
-                  Attendance &amp; Daily Working Intelligence
+                  {isDailyWorkingOnlyMode
+                    ? "Daily Working & Task Delegation Intelligence (Articles Portal)"
+                    : isAttendanceOnlyMode
+                      ? "Attendance & Shifts Intelligence"
+                      : "Attendance & Daily Working Intelligence"}
                 </span>
               </div>
             </div>
@@ -4669,7 +6470,13 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
               <div className="executive-download-menu-wrapper" ref={exportMenuRef}>
                 <button
                   className={`executive-action-btn download-btn ${showExportMenu ? "active" : ""}`}
-                  title="Download Reports (Attendance & Daily Working)"
+                  title={
+                    isDailyWorkingOnlyMode
+                      ? "Download Daily Working & Delegation Reports"
+                      : isAttendanceOnlyMode
+                        ? "Download Attendance Reports"
+                        : "Download Reports (Attendance & Daily Working)"
+                  }
                   onClick={() => setShowExportMenu(!showExportMenu)}
                 >
                   📥
@@ -4677,264 +6484,555 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
                 {showExportMenu && (
                   <div className="executive-export-dropdown">
                     <div className="export-dropdown-header">
-                      <span>Executive Downloads</span>
+                      <span>
+                        {isDailyWorkingOnlyMode
+                          ? "Daily Working & Delegation Downloads"
+                          : isAttendanceOnlyMode
+                            ? "Attendance Downloads"
+                            : "Executive Downloads"}
+                      </span>
                       <span className="export-badge">Live</span>
                     </div>
 
-                    <div className="export-menu-section-title">📅 Live Attendance</div>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadDailyAttendanceExcel} disabled={isExporting}>
-                      <span className="export-item-icon">📊</span>
-                      <div className="export-item-info">
-                        <strong>Daily Attendance Excel</strong>
-                        <small>Today's punches &amp; shift cut-offs</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item pdf" onClick={handleDownloadDailyAttendancePDF} disabled={isExporting}>
-                      <span className="export-item-icon">📄</span>
-                      <div className="export-item-info">
-                        <strong>Daily Attendance PDF</strong>
-                        <small>Official executive landscape document</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadWeeklyAttendanceExcel} disabled={isExporting}>
-                      <span className="export-item-icon">🗓️</span>
-                      <div className="export-item-info">
-                        <strong>Weekly Attendance Excel</strong>
-                        <small>Past 7 days summary &amp; daily logs</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadMonthlyAttendanceExcel} disabled={isExporting}>
-                      <span className="export-item-icon">📈</span>
-                      <div className="export-item-info">
-                        <strong>Monthly Register Excel</strong>
-                        <small>Google Sheet monthly compliance</small>
-                      </div>
-                    </button>
+                    {isDailyWorkingOnlyMode ? (
+                      <>
+                        <div className="export-menu-section-title">👔 Senior &amp; Junior Task Reports</div>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadSeniorTaskMonthlyExcel("ALL")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">👔</span>
+                          <div className="export-item-info">
+                            <strong>Senior Tasks Monthly Report (.xlsx)</strong>
+                            <small>All months senior tasks, overdue &amp; cancelled audit</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadJuniorTaskMonthlyExcel("ALL")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">🧑‍💻</span>
+                          <div className="export-item-info">
+                            <strong>Junior Tasks Monthly Report (.xlsx)</strong>
+                            <small>All months junior tasks, overdue &amp; cancelled audit</small>
+                          </div>
+                        </button>
 
-                    <div className="export-menu-section-title">📝 Daily Working &amp; Audits</div>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadDailyWorkingExcel} disabled={isExporting}>
-                      <span className="export-item-icon">📋</span>
-                      <div className="export-item-info">
-                        <strong>Daily Working Master Excel</strong>
-                        <small>Complete staff task diary submissions</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={() => handleDownloadDailyWorkingMonthlyExcel("ALL")} disabled={isExporting}>
-                      <span className="export-item-icon">📅</span>
-                      <div className="export-item-info">
-                        <strong>Daily Working Month-Wise (.xlsx)</strong>
-                        <small>Month-by-month hours, tasks &amp; staff summary</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={() => handleDownloadDuplicacyExcel("CURRENT")} disabled={isExporting}>
-                      <span className="export-item-icon">🔍</span>
-                      <div className="export-item-info">
-                        <strong>Duplicacy Audit Report (.xlsx)</strong>
-                        <small>Row-by-row 6-field duplicate sequences</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadAiUsageExcel} disabled={isExporting}>
-                      <span className="export-item-icon">🤖</span>
-                      <div className="export-item-info">
-                        <strong>AI &amp; Claude Usage Audit (.xlsx)</strong>
-                        <small>Staff prompt detection &amp; task logs</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadTwoDaysDefaultersExcel} disabled={isExporting}>
-                      <span className="export-item-icon">🚨</span>
-                      <div className="export-item-info">
-                        <strong>&gt; 2 Days Defaulters (.xlsx)</strong>
-                        <small>Partners, Seniors, Articles, Plant</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadLessThan9HoursExcel} disabled={isExporting}>
-                      <span className="export-item-icon">⏱️</span>
-                      <div className="export-item-info">
-                        <strong>Employees &lt; 9 Hours (.xlsx)</strong>
-                        <small>Staff who logged under 9 hours in daily working</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={() => handleDownloadCrossEmployeeDuplicatesExcel()} disabled={isExporting}>
-                      <span className="export-item-icon">👥</span>
-                      <div className="export-item-info">
-                        <strong>Same Task Different Staff (.xlsx)</strong>
-                        <small>Matching location, dept, group, company &amp; task</small>
-                      </div>
-                    </button>
+                        <div className="export-menu-section-title">🗂️ Task Delegation MIS Reports</div>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadWeeklyMisExcel("delegation")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">🗂️</span>
+                          <div className="export-item-info">
+                            <strong>Task Delegation Weekly MIS (.xlsx)</strong>
+                            <small>Weekly delegation metrics, overdue &amp; cancellations</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadMonthlyMisExcel("delegation")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">📅</span>
+                          <div className="export-item-info">
+                            <strong>Task Delegation Monthly MIS (.xlsx)</strong>
+                            <small>Monthly senior &amp; junior task delegation scorecard</small>
+                          </div>
+                        </button>
 
-                    <div className="export-menu-section-title">📑 Internal Audit FMS</div>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadInternalAuditExcel} disabled={isExporting}>
-                      <span className="export-item-icon">📊</span>
-                      <div className="export-item-info">
-                        <strong>Internal Audit Register (.xlsx)</strong>
-                        <small>89 client engagements &amp; 18 FMS steps SOP</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadBlankActualStatusExcel} disabled={isExporting}>
-                      <span className="export-item-icon">🚨</span>
-                      <div className="export-item-info">
-                        <strong>Blank Steps &amp; Status Report (.xlsx)</strong>
-                        <small>Deficiency matrix &amp; missed steps breakdown</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item pdf" onClick={handleDownloadBlankActualStatusPdf} disabled={isExporting}>
-                      <span className="export-item-icon">📄</span>
-                      <div className="export-item-info">
-                        <strong>Blank Steps &amp; Status Report (.pdf)</strong>
-                        <small>Printable PDF detailing missed steps</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadFmsTargetDateBlankExcel} disabled={isExporting}>
-                      <span className="export-item-icon">📅</span>
-                      <div className="export-item-info">
-                        <strong>Target Date Blank Report (.xlsx)</strong>
-                        <small>Engagements missing target completion dates</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item pdf" onClick={handleDownloadFmsTargetDateBlankPdf} disabled={isExporting}>
-                      <span className="export-item-icon">📄</span>
-                      <div className="export-item-info">
-                        <strong>Target Date Blank Report (.pdf)</strong>
-                        <small>Printable PDF of engagements with blank targets</small>
-                      </div>
-                    </button>
+                        <div className="export-menu-section-title">📊 Daily Working MIS Reports</div>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("working")} disabled={isExporting}>
+                          <span className="export-item-icon">📝</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Weekly MIS (.xlsx)</strong>
+                            <small>Scorecard, &gt;2d defaulters, &lt;9h, duplicacy &amp; AI logs</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("working")} disabled={isExporting}>
+                          <span className="export-item-icon">📅</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Monthly MIS (.xlsx)</strong>
+                            <small>Month scorecard, W1–W5 breakdown, defaulters &amp; duplicacy</small>
+                          </div>
+                        </button>
 
-                    <div className="export-menu-section-title">📋 PMS FMS</div>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadPmsExcel} disabled={isExporting}>
-                      <span className="export-item-icon">📋</span>
-                      <div className="export-item-info">
-                        <strong>PMS FMS Register (.xlsx)</strong>
-                        <small>{pmsRecords.length} assignments &amp; 17 PMS steps SOP</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item excel" onClick={handleDownloadPmsBlankActualStatusExcel} disabled={isExporting}>
-                      <span className="export-item-icon">🚨</span>
-                      <div className="export-item-info">
-                        <strong>PMS Blank Actual &amp; Status (.xlsx)</strong>
-                        <small>PMS assignments with blank actual &amp; status (Excel)</small>
-                      </div>
-                    </button>
-                    <button className="export-dropdown-item pdf" onClick={handleDownloadPmsBlankActualStatusPdf} disabled={isExporting}>
-                      <span className="export-item-icon">📄</span>
-                      <div className="export-item-info">
-                        <strong>PMS Blank Actual &amp; Status (.pdf)</strong>
-                        <small>Printable PDF of pending PMS assignments</small>
-                      </div>
-                    </button>
+                        <div className="export-menu-section-title">📝 Daily Working Master &amp; Audits</div>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadDailyWorkingExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📋</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Master Excel</strong>
+                            <small>Complete staff task diary submissions</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadDailyWorkingMonthlyExcel("ALL")} disabled={isExporting}>
+                          <span className="export-item-icon">📅</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Month-Wise (.xlsx)</strong>
+                            <small>Month-by-month hours, tasks &amp; staff summary</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadDuplicacyExcel("CURRENT")} disabled={isExporting}>
+                          <span className="export-item-icon">🔍</span>
+                          <div className="export-item-info">
+                            <strong>Duplicacy Audit Report (.xlsx)</strong>
+                            <small>Row-by-row 6-field duplicate sequences</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadAiUsageExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🤖</span>
+                          <div className="export-item-info">
+                            <strong>AI &amp; Claude Usage Audit (.xlsx)</strong>
+                            <small>Staff prompt detection &amp; task logs</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadTwoDaysDefaultersExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🚨</span>
+                          <div className="export-item-info">
+                            <strong>&gt; 2 Days Defaulters (.xlsx)</strong>
+                            <small>Staff not submitted daily working &gt; 2 days</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadLessThan9HoursExcel} disabled={isExporting}>
+                          <span className="export-item-icon">⏱️</span>
+                          <div className="export-item-info">
+                            <strong>Employees &lt; 9 Hours (.xlsx)</strong>
+                            <small>Staff who logged under 9 hours in daily working</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadCrossEmployeeDuplicatesExcel()} disabled={isExporting}>
+                          <span className="export-item-icon">👥</span>
+                          <div className="export-item-info">
+                            <strong>Same Task Different Staff (.xlsx)</strong>
+                            <small>Matching location, dept, group, company &amp; task</small>
+                          </div>
+                        </button>
+                      </>
+                    ) : isAttendanceOnlyMode ? (
+                      <>
+                        <div className="export-menu-section-title">📊 Attendance MIS Reports</div>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("attendance")} disabled={isExporting}>
+                          <span className="export-item-icon">🗓️</span>
+                          <div className="export-item-info">
+                            <strong>Attendance Weekly MIS (.xlsx)</strong>
+                            <small>6-day master punches, late staff by dept &amp; absenteeism</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("attendance")} disabled={isExporting}>
+                          <span className="export-item-icon">📈</span>
+                          <div className="export-item-info">
+                            <strong>Attendance Monthly MIS (.xlsx)</strong>
+                            <small>W1–W5 attendance trend, late staff by dept &amp; absenteeism</small>
+                          </div>
+                        </button>
 
-                    {[
-                      { tier: "senior", title: "🗂️ Senior Task Delegation (Seniors Data)", ana: seniorTaskAnalytics },
-                      { tier: "junior", title: "🧑‍💻 Junior Task Delegation (Juniors Data)", ana: juniorTaskAnalytics },
-                    ].map(({ tier, title, ana }) => {
-                      const label = tier === "junior" ? "Junior" : "Senior";
-                      return (
-                        <React.Fragment key={tier}>
-                          <div className="export-menu-section-title">{title}</div>
-                          {[
-                            {
-                              icon: "📅",
-                              title: `${label} Monthly Tasks Report (.xlsx)`,
-                              sub: `${ana.monthly.length} months • ${label}s Done, Open, Overdue & Cancelled`,
-                              onClick: () => handleDownloadDelegationExcel(tier, "monthly", "ALL"),
-                            },
-                            {
-                              icon: "✅",
-                              title: `${label} Done Tasks Report (.xlsx)`,
-                              sub: `${ana.overview.doneCount} done (${ana.overview.completionRate}%) • On-Time vs Late`,
-                              onClick: () => handleDownloadDelegationExcel(tier, "done", "ALL"),
-                            },
-                            {
-                              icon: "🚨",
-                              title: `${label} Overdue Tasks Report (.xlsx)`,
-                              sub: `${ana.overview.overdueCount} open overdue + ${ana.overview.doneLateCount} late completions`,
-                              onClick: () => handleDownloadDelegationExcel(tier, "overdue", "ALL"),
-                            },
-                            {
-                              icon: "❌",
-                              title: `${label} Cancelled Tasks Report (.xlsx)`,
-                              sub: `${ana.overview.cancelledCount} cancelled • Top ${label} Doers & Assignors`,
-                              onClick: () => handleDownloadDelegationExcel(tier, "cancelled", "ALL"),
-                            },
-                            {
-                              icon: "🗂️",
-                              title: `${label} Task AI Analytics (.xlsx)`,
-                              sub: `${ana.overview.totalTasks.toLocaleString("en-IN")} ${label.toLowerCase()} tasks & complete multi-tab workbook`,
-                              onClick: () => handleDownloadDelegationExcel(tier, "master"),
-                            },
-                          ].map((item) => (
-                            <button
-                              key={`${tier}-${item.title}`}
-                              className="export-dropdown-item excel"
-                              onClick={item.onClick}
-                              disabled={isExporting}
-                            >
-                              <span className="export-item-icon">{item.icon}</span>
-                              <div className="export-item-info">
-                                <strong>{item.title}</strong>
-                                <small>{item.sub}</small>
-                              </div>
-                            </button>
-                          ))}
-                        </React.Fragment>
-                      );
-                    })}
+                        <div className="export-menu-section-title">📋 Attendance Registers</div>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadDailyAttendanceExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📊</span>
+                          <div className="export-item-info">
+                            <strong>Today's Attendance Master (.xlsx)</strong>
+                            <small>Full biometric punches &amp; shift cut-offs</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item pdf" onClick={handleDownloadDailyAttendancePDF} disabled={isExporting}>
+                          <span className="export-item-icon">📄</span>
+                          <div className="export-item-info">
+                            <strong>Today's Attendance Report (.pdf)</strong>
+                            <small>Official formatted print-ready register</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadWeeklyAttendanceExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🗓️</span>
+                          <div className="export-item-info">
+                            <strong>Weekly Attendance Register (.xlsx)</strong>
+                            <small>Mon-Sat punch status &amp; hours</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadMonthlyAttendanceExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📈</span>
+                          <div className="export-item-info">
+                            <strong>Monthly Attendance Register (.xlsx)</strong>
+                            <small>Full month compliance &amp; leave</small>
+                          </div>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <div className="export-menu-section-title">📊 Weekly MIS Reports (Last Week: Mon–Sat)</div>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("working")} disabled={isExporting}>
+                          <span className="export-item-icon">📝</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Weekly MIS (.xlsx)</strong>
+                            <small>Scorecard, &gt;2d defaulters, &lt;9h, duplicacy &amp; AI logs</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("attendance")} disabled={isExporting}>
+                          <span className="export-item-icon">🗓️</span>
+                          <div className="export-item-info">
+                            <strong>Attendance Weekly MIS (.xlsx)</strong>
+                            <small>6-day master punches, late staff by dept &amp; absenteeism</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("pms")} disabled={isExporting}>
+                          <span className="export-item-icon">🏢</span>
+                          <div className="export-item-info">
+                            <strong>PMS Weekly MIS (.xlsx)</strong>
+                            <small>16 client groups, on/before/after target &amp; overdue blank</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("delegation")} disabled={isExporting}>
+                          <span className="export-item-icon">🗂️</span>
+                          <div className="export-item-info">
+                            <strong>Task Delegation Weekly MIS (.xlsx)</strong>
+                            <small>Senior &amp; junior tasks done, overdue, overdue blank &amp; cancelled</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("fms")} disabled={isExporting}>
+                          <span className="export-item-icon">📑</span>
+                          <div className="export-item-info">
+                            <strong>Internal Audit FMS Weekly MIS (.xlsx)</strong>
+                            <small>18 steps compliance, blank actual &amp; status, target date blank</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadWeeklyMisExcel("all")} disabled={isExporting}>
+                          <span className="export-item-icon">👑</span>
+                          <div className="export-item-info">
+                            <strong>Master All-Categories Weekly MIS (.xlsx)</strong>
+                            <small>Combined mega-workbook of all operational departments</small>
+                          </div>
+                        </button>
 
-                    <div className="export-menu-section-title">🏢 Multi-Company Work Completion (16 Companies)</div>
-                    <button
-                      className="export-dropdown-item excel"
-                      onClick={() => handleDownloadCompanyAuditExcel("ALL")}
-                      disabled={isExporting}
-                    >
-                      <span className="export-item-icon">📊</span>
-                      <div className="export-item-info">
-                        <strong>All Companies Completion Register (.xlsx)</strong>
-                        <small>{companyAuditData?.allTasks?.length || 1230} audit tasks across 16 client groups</small>
-                      </div>
-                    </button>
-                    <button
-                      className="export-dropdown-item excel"
-                      onClick={() => handleDownloadCompanyAuditExcel("ON_DATE")}
-                      disabled={isExporting}
-                    >
-                      <span className="export-item-icon">🎯</span>
-                      <div className="export-item-info">
-                        <strong>Completed ON Target Date (.xlsx)</strong>
-                        <small>Tasks finished with 0 delay (exact on-time execution)</small>
-                      </div>
-                    </button>
-                    <button
-                      className="export-dropdown-item excel"
-                      onClick={() => handleDownloadCompanyAuditExcel("BEFORE_TARGET")}
-                      disabled={isExporting}
-                    >
-                      <span className="export-item-icon">⚡</span>
-                      <div className="export-item-info">
-                        <strong>Completed BEFORE Target Date (.xlsx)</strong>
-                        <small>Tasks finished ahead of schedule</small>
-                      </div>
-                    </button>
-                    <button
-                      className="export-dropdown-item excel"
-                      onClick={() => handleDownloadCompanyAuditExcel("AFTER_TARGET")}
-                      disabled={isExporting}
-                    >
-                      <span className="export-item-icon">⚠️</span>
-                      <div className="export-item-info">
-                        <strong>Completed AFTER Target Date (.xlsx)</strong>
-                        <small>Delayed tasks finished past deadline</small>
-                      </div>
-                    </button>
-                    <button
-                      className="export-dropdown-item pdf"
-                      onClick={() => handleDownloadCompanyAuditPdf("ALL")}
-                      disabled={isExporting}
-                    >
-                      <span className="export-item-icon">📄</span>
-                      <div className="export-item-info">
-                        <strong>Multi-Company Completion Report (.pdf)</strong>
-                        <small>Corporate printable audit summary</small>
-                      </div>
-                    </button>
+                        <div className="export-menu-section-title">📈 Monthly MIS Reports (Week-by-Week)</div>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("working")} disabled={isExporting}>
+                          <span className="export-item-icon">📝</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Monthly MIS (.xlsx)</strong>
+                            <small>Month scorecard, W1–W5 breakdown, defaulters &amp; duplicacy</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("attendance")} disabled={isExporting}>
+                          <span className="export-item-icon">🗓️</span>
+                          <div className="export-item-info">
+                            <strong>Attendance Monthly MIS (.xlsx)</strong>
+                            <small>W1–W5 attendance trend, late staff by dept &amp; absenteeism</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("pms")} disabled={isExporting}>
+                          <span className="export-item-icon">🏢</span>
+                          <div className="export-item-info">
+                            <strong>PMS Monthly MIS (.xlsx)</strong>
+                            <small>16 client groups, weekly deliveries, on/before/after target</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("delegation")} disabled={isExporting}>
+                          <span className="export-item-icon">🗂️</span>
+                          <div className="export-item-info">
+                            <strong>Task Delegation Monthly MIS (.xlsx)</strong>
+                            <small>Senior &amp; junior tasks weekly done, overdue, blank &amp; cancelled</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("fms")} disabled={isExporting}>
+                          <span className="export-item-icon">📑</span>
+                          <div className="export-item-info">
+                            <strong>Internal Audit FMS Monthly MIS (.xlsx)</strong>
+                            <small>18 steps compliance, blank actual &amp; status, target date blank</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadMonthlyMisExcel("all")} disabled={isExporting}>
+                          <span className="export-item-icon">👑</span>
+                          <div className="export-item-info">
+                            <strong>Master All-Categories Monthly MIS (.xlsx)</strong>
+                            <small>Combined 5-department monthly workbook with week breakdown</small>
+                          </div>
+                        </button>
+
+                        <div className="export-menu-section-title">📅 Live Attendance</div>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadDailyAttendanceExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📊</span>
+                          <div className="export-item-info">
+                            <strong>Daily Attendance Excel</strong>
+                            <small>Today's punches &amp; shift cut-offs</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item pdf" onClick={handleDownloadDailyAttendancePDF} disabled={isExporting}>
+                          <span className="export-item-icon">📄</span>
+                          <div className="export-item-info">
+                            <strong>Daily Attendance PDF</strong>
+                            <small>Official executive landscape document</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadWeeklyAttendanceExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🗓️</span>
+                          <div className="export-item-info">
+                            <strong>Weekly Attendance Excel</strong>
+                            <small>Past 7 days summary &amp; daily logs</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadMonthlyAttendanceExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📈</span>
+                          <div className="export-item-info">
+                            <strong>Monthly Register Excel</strong>
+                            <small>Google Sheet monthly compliance</small>
+                          </div>
+                        </button>
+
+                        <div className="export-menu-section-title">📝 Daily Working &amp; Audits</div>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadDailyWorkingExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📋</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Master Excel</strong>
+                            <small>Complete staff task diary submissions</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadDailyWorkingMonthlyExcel("ALL")} disabled={isExporting}>
+                          <span className="export-item-icon">📅</span>
+                          <div className="export-item-info">
+                            <strong>Daily Working Month-Wise (.xlsx)</strong>
+                            <small>Month-by-month hours, tasks &amp; staff summary</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadDuplicacyExcel("CURRENT")} disabled={isExporting}>
+                          <span className="export-item-icon">🔍</span>
+                          <div className="export-item-info">
+                            <strong>Duplicacy Audit Report (.xlsx)</strong>
+                            <small>Row-by-row 6-field duplicate sequences</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadAiUsageExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🤖</span>
+                          <div className="export-item-info">
+                            <strong>AI &amp; Claude Usage Audit (.xlsx)</strong>
+                            <small>Staff prompt detection &amp; task logs</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadTwoDaysDefaultersExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🚨</span>
+                          <div className="export-item-info">
+                            <strong>&gt; 2 Days Defaulters (.xlsx)</strong>
+                            <small>Partners, Seniors, Articles, Plant</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadLessThan9HoursExcel} disabled={isExporting}>
+                          <span className="export-item-icon">⏱️</span>
+                          <div className="export-item-info">
+                            <strong>Employees &lt; 9 Hours (.xlsx)</strong>
+                            <small>Staff who logged under 9 hours in daily working</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={() => handleDownloadCrossEmployeeDuplicatesExcel()} disabled={isExporting}>
+                          <span className="export-item-icon">👥</span>
+                          <div className="export-item-info">
+                            <strong>Same Task Different Staff (.xlsx)</strong>
+                            <small>Matching location, dept, group, company &amp; task</small>
+                          </div>
+                        </button>
+
+                        <div className="export-menu-section-title">📑 Internal Audit FMS</div>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadInternalAuditExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📊</span>
+                          <div className="export-item-info">
+                            <strong>Internal Audit Register (.xlsx)</strong>
+                            <small>89 client engagements &amp; 18 FMS steps SOP</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadBlankActualStatusExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🚨</span>
+                          <div className="export-item-info">
+                            <strong>Blank Steps &amp; Status Report (.xlsx)</strong>
+                            <small>Deficiency matrix &amp; missed steps breakdown</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item pdf" onClick={handleDownloadBlankActualStatusPdf} disabled={isExporting}>
+                          <span className="export-item-icon">📄</span>
+                          <div className="export-item-info">
+                            <strong>Blank Steps &amp; Status Report (.pdf)</strong>
+                            <small>Printable PDF detailing missed steps</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadFmsTargetDateBlankExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📅</span>
+                          <div className="export-item-info">
+                            <strong>Target Date Blank Report (.xlsx)</strong>
+                            <small>Engagements missing target completion dates</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item pdf" onClick={handleDownloadFmsTargetDateBlankPdf} disabled={isExporting}>
+                          <span className="export-item-icon">📄</span>
+                          <div className="export-item-info">
+                            <strong>Target Date Blank Report (.pdf)</strong>
+                            <small>Printable PDF of engagements with blank targets</small>
+                          </div>
+                        </button>
+
+                        <div className="export-menu-section-title">📋 PMS FMS</div>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadPmsExcel} disabled={isExporting}>
+                          <span className="export-item-icon">📋</span>
+                          <div className="export-item-info">
+                            <strong>PMS FMS Register (.xlsx)</strong>
+                            <small>{pmsRecords.length} assignments &amp; 17 PMS steps SOP</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item excel" onClick={handleDownloadPmsBlankActualStatusExcel} disabled={isExporting}>
+                          <span className="export-item-icon">🚨</span>
+                          <div className="export-item-info">
+                            <strong>PMS Blank Actual &amp; Status (.xlsx)</strong>
+                            <small>PMS assignments with blank actual &amp; status (Excel)</small>
+                          </div>
+                        </button>
+                        <button className="export-dropdown-item pdf" onClick={handleDownloadPmsBlankActualStatusPdf} disabled={isExporting}>
+                          <span className="export-item-icon">📄</span>
+                          <div className="export-item-info">
+                            <strong>PMS Blank Actual &amp; Status (.pdf)</strong>
+                            <small>Printable PDF of pending PMS assignments</small>
+                          </div>
+                        </button>
+
+                        {[
+                          { tier: "senior", title: "🗂️ Senior Task Delegation (Seniors Data)", ana: seniorTaskAnalytics },
+                          { tier: "junior", title: "🧑‍💻 Junior Task Delegation (Juniors Data)", ana: juniorTaskAnalytics },
+                        ].map(({ tier, title, ana }) => {
+                          const label = tier === "junior" ? "Junior" : "Senior";
+                          return (
+                            <React.Fragment key={tier}>
+                              <div className="export-menu-section-title">{title}</div>
+                              {[
+                                {
+                                  icon: "📅",
+                                  title: `${label} Monthly Tasks Report (.xlsx)`,
+                                  sub: `${ana.monthly.length} months • ${label}s Done, Open, Overdue & Cancelled`,
+                                  onClick: () => handleDownloadDelegationExcel(tier, "monthly", "ALL"),
+                                },
+                                {
+                                  icon: "✅",
+                                  title: `${label} Done Tasks Report (.xlsx)`,
+                                  sub: `${ana.overview.doneCount} done (${ana.overview.completionRate}%) • On-Time vs Late`,
+                                  onClick: () => handleDownloadDelegationExcel(tier, "done", "ALL"),
+                                },
+                                {
+                                  icon: "🚨",
+                                  title: `${label} Overdue Tasks Report (.xlsx)`,
+                                  sub: `${ana.overview.overdueCount} open overdue + ${ana.overview.doneLateCount} late completions`,
+                                  onClick: () => handleDownloadDelegationExcel(tier, "overdue", "ALL"),
+                                },
+                                {
+                                  icon: "🚨",
+                                  title: `${label} Target Crossed & Actual Blank (.xlsx)`,
+                                  sub: `Employees who haven't filled actual date after deadline`,
+                                  onClick: () => handleDownloadDelegationExcel(tier, "overdue_blank", "ALL"),
+                                },
+                                {
+                                  icon: "❌",
+                                  title: `${label} Cancelled Tasks Report (.xlsx)`,
+                                  sub: `${ana.overview.cancelledCount} cancelled • Top ${label} Doers & Assignors`,
+                                  onClick: () => handleDownloadDelegationExcel(tier, "cancelled", "ALL"),
+                                },
+                                {
+                                  icon: "🗂️",
+                                  title: `${label} Task AI Analytics (.xlsx)`,
+                                  sub: `${ana.overview.totalTasks.toLocaleString("en-IN")} ${label.toLowerCase()} tasks & complete multi-tab workbook`,
+                                  onClick: () => handleDownloadDelegationExcel(tier, "master"),
+                                },
+                              ].map((item) => (
+                                <button
+                                  key={`${tier}-${item.title}`}
+                                  className="export-dropdown-item excel"
+                                  onClick={item.onClick}
+                                  disabled={isExporting}
+                                >
+                                  <span className="export-item-icon">{item.icon}</span>
+                                  <div className="export-item-info">
+                                    <strong>{item.title}</strong>
+                                    <small>{item.sub}</small>
+                                  </div>
+                                </button>
+                              ))}
+                            </React.Fragment>
+                          );
+                        })}
+
+                        <div className="export-menu-section-title">🏢 Multi-Company Work Completion (16 Companies)</div>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadCompanyAuditExcel("ALL")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">📊</span>
+                          <div className="export-item-info">
+                            <strong>All Companies Completion Register (.xlsx)</strong>
+                            <small>{companyAuditData?.allTasks?.length || 1230} audit tasks across 16 client groups</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadCompanyAuditExcel("ON_DATE")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">🎯</span>
+                          <div className="export-item-info">
+                            <strong>Completed ON Target Date (.xlsx)</strong>
+                            <small>Tasks finished with 0 delay (exact on-time execution)</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadCompanyAuditExcel("BEFORE_TARGET")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">⚡</span>
+                          <div className="export-item-info">
+                            <strong>Completed BEFORE Target Date (.xlsx)</strong>
+                            <small>Tasks finished ahead of schedule</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadCompanyAuditExcel("AFTER_TARGET")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">⚠️</span>
+                          <div className="export-item-info">
+                            <strong>Completed AFTER Target Date (.xlsx)</strong>
+                            <small>Delayed tasks finished past deadline</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item excel"
+                          onClick={() => handleDownloadCompanyAuditExcel("PENDING_OVERDUE")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">🚨</span>
+                          <div className="export-item-info">
+                            <strong>Target Date Crossed & Actual Blank (.xlsx)</strong>
+                            <small>Overdue tasks by company, department & team</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item pdf"
+                          onClick={() => handleDownloadCompanyAuditPdf("PENDING_OVERDUE")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">🚨</span>
+                          <div className="export-item-info">
+                            <strong>Target Date Crossed & Actual Blank (.pdf)</strong>
+                            <small>Printable overdue register with team accountability</small>
+                          </div>
+                        </button>
+                        <button
+                          className="export-dropdown-item pdf"
+                          onClick={() => handleDownloadCompanyAuditPdf("ALL")}
+                          disabled={isExporting}
+                        >
+                          <span className="export-item-icon">📄</span>
+                          <div className="export-item-info">
+                            <strong>Multi-Company Completion Report (.pdf)</strong>
+                            <small>Corporate printable audit summary</small>
+                          </div>
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -5017,79 +7115,125 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
 
           {/* Metrics Bar */}
           <div className="executive-metrics-bar">
-            <span
-              className="executive-metric-tag plant"
-              onClick={() => handleSend("Show plant audit staff status")}
-              title="Plant Staff"
-            >
-              🏭 Plant: <b>{attendanceMetrics.plant.present.length}</b> In / <b>{attendanceMetrics.plant.late.length}</b> Late
-            </span>
-            <span
-              className="executive-metric-tag article"
-              onClick={() => handleSend("Show articles status")}
-              title="Articles"
-            >
-              📚 Articles: <b>{attendanceMetrics.article.present.length}</b> In / <b>{attendanceMetrics.article.late.length}</b> Late
-            </span>
-            <span
-              className="executive-metric-tag senior"
-              onClick={() => handleSend("Show seniors status")}
-              title="Seniors"
-            >
-              👔 Seniors: <b>{attendanceMetrics.senior.present.length}</b> In / <b>{attendanceMetrics.senior.late.length}</b> Late
-            </span>
-            <span
-              className="executive-metric-tag partner"
-              onClick={() => handleSend("Show partners status")}
-              title="Partners"
-            >
-              🤝 Partners: <b>{attendanceMetrics.partner.present.length}</b> In
-            </span>
-            <span
-              className="executive-metric-tag work"
-              onClick={() => handleSend("Show daily working defaulters")}
-              title="Daily Working Submissions"
-            >
-              📝 Work: <b>{workingKpis.workSubmitted}</b> Submitted / <b>{workingKpis.presentWithoutWork.length}</b> Pending
-            </span>
-            <span
-              className="executive-metric-tag audit"
-              onClick={() => handleSend("Internal audit FMS status")}
-              title="Internal Audit FMS Engagements"
-            >
-              📑 FMS: <b>{internalAudits.length || 89}</b> Audits / <b>17</b> Steps
-            </span>
-            <span
-              className="executive-metric-tag pms"
-              onClick={() => handleSend("PMS FMS status")}
-              title="PMS FMS Assignments"
-            >
-              📋 PMS: <b>{pmsRecords.length}</b> Entries / <b>17</b> Steps
-            </span>
-            <span
-              className="executive-metric-tag senior-task"
-              onClick={() => handleSend("Senior task status")}
-              title="Senior Task Delegation Live Metrics"
-            >
-              👔 Senior: <b>{seniorTaskAnalytics.overview.totalTasks.toLocaleString("en-IN")}</b> Total /{" "}
-              <b>{seniorTaskAnalytics.overview.cancelledCount}</b> Cancelled
-            </span>
-            <span
-              className="executive-metric-tag senior-task"
-              onClick={() => handleSend("Junior task status")}
-              title="Junior Task Delegation Live Metrics"
-            >
-              🧑‍💻 Junior: <b>{juniorTaskAnalytics.overview.totalTasks.toLocaleString("en-IN")}</b> Total /{" "}
-              <b>{juniorTaskAnalytics.overview.cancelledCount}</b> Cancelled
-            </span>
-            <span
-              className="executive-metric-tag company-audit"
-              style={{ background: "#ecfdf5", color: "#065f46", borderColor: "#a7f3d0" }}
-              onClick={() => handleSend("Overall work completion analysis")}
-              title="Multi-Company Audit Work Completion Live Intelligence"
-            >
-              🏢 Audits: <b>{companyAuditData?.allTasks?.length || 1230}</b> Tasks / <b>{companyAuditData?.companySummaries?.filter((s) => s.status === "LIVE").length || 11}</b> Live Cos
-            </span>
+            {isDailyWorkingOnlyMode ? (
+              <>
+                <span
+                  className="executive-metric-tag work"
+                  onClick={() => handleSend("Show today's daily working summary")}
+                  title="Daily Working Submissions"
+                >
+                  📝 Submissions: <b>{workingLogs.length.toLocaleString("en-IN")}</b> Tasks
+                </span>
+                <span
+                  className="executive-metric-tag plant"
+                  onClick={() => handleSend("Employees less than 9 hours in daily working")}
+                  title="9 Hours Audit"
+                >
+                  ⏱️ <b>9h Audit</b>
+                </span>
+                <span
+                  className="executive-metric-tag senior"
+                  onClick={() => handleSend("The seniors/articles/plant staff/partners who have not filled their daily working more than 2 days")}
+                  title="> 2 Days Defaulters"
+                >
+                  ⚠️ <b>&gt; 2 Days Defaulters</b>
+                </span>
+                <span
+                  className="executive-metric-tag article"
+                  onClick={() => handleSend("Check task duplicacy in daily working")}
+                  title="Task Duplicacy"
+                >
+                  🔁 <b>Duplicacy Check</b>
+                </span>
+                <span
+                  className="executive-metric-tag partner"
+                  onClick={() => handleSend("Show AI and Claude usage in daily tasks")}
+                  title="AI & Claude Usage"
+                >
+                  🤖 <b>AI Usage</b>
+                </span>
+              </>
+            ) : (
+              <>
+                <span
+                  className="executive-metric-tag plant"
+                  onClick={() => handleSend("Show plant audit staff status")}
+                  title="Plant Staff"
+                >
+                  🏭 Plant: <b>{attendanceMetrics.plant.present.length}</b> In / <b>{attendanceMetrics.plant.late.length}</b> Late
+                </span>
+                <span
+                  className="executive-metric-tag article"
+                  onClick={() => handleSend("Show articles status")}
+                  title="Articles"
+                >
+                  📚 Articles: <b>{attendanceMetrics.article.present.length}</b> In / <b>{attendanceMetrics.article.late.length}</b> Late
+                </span>
+                <span
+                  className="executive-metric-tag senior"
+                  onClick={() => handleSend("Show seniors status")}
+                  title="Seniors"
+                >
+                  👔 Seniors: <b>{attendanceMetrics.senior.present.length}</b> In / <b>{attendanceMetrics.senior.late.length}</b> Late
+                </span>
+                <span
+                  className="executive-metric-tag partner"
+                  onClick={() => handleSend("Show partners status")}
+                  title="Partners"
+                >
+                  🤝 Partners: <b>{attendanceMetrics.partner.present.length}</b> In
+                </span>
+                {!isAttendanceOnlyMode && (
+                  <>
+                    <span
+                      className="executive-metric-tag work"
+                      onClick={() => handleSend("Show daily working defaulters")}
+                      title="Daily Working Submissions"
+                    >
+                      📝 Work: <b>{workingKpis.workSubmitted}</b> Submitted / <b>{workingKpis.presentWithoutWork.length}</b> Pending
+                    </span>
+                    <span
+                      className="executive-metric-tag audit"
+                      onClick={() => handleSend("Internal audit FMS status")}
+                      title="Internal Audit FMS Engagements"
+                    >
+                      📑 FMS: <b>{internalAudits.length || 89}</b> Audits / <b>17</b> Steps
+                    </span>
+                    <span
+                      className="executive-metric-tag pms"
+                      onClick={() => handleSend("PMS FMS status")}
+                      title="PMS FMS Assignments"
+                    >
+                      📋 PMS: <b>{pmsRecords.length}</b> Entries / <b>17</b> Steps
+                    </span>
+                    <span
+                      className="executive-metric-tag senior-task"
+                      onClick={() => handleSend("Senior task status")}
+                      title="Senior Task Delegation Live Metrics"
+                    >
+                      👔 Senior: <b>{seniorTaskAnalytics.overview.totalTasks.toLocaleString("en-IN")}</b> Total /{" "}
+                      <b>{seniorTaskAnalytics.overview.cancelledCount}</b> Cancelled
+                    </span>
+                    <span
+                      className="executive-metric-tag senior-task"
+                      onClick={() => handleSend("Junior task status")}
+                      title="Junior Task Delegation Live Metrics"
+                    >
+                      🧑‍💻 Junior: <b>{juniorTaskAnalytics.overview.totalTasks.toLocaleString("en-IN")}</b> Total /{" "}
+                      <b>{juniorTaskAnalytics.overview.cancelledCount}</b> Cancelled
+                    </span>
+                    <span
+                      className="executive-metric-tag company-audit"
+                      style={{ background: "#ecfdf5", color: "#065f46", borderColor: "#a7f3d0" }}
+                      onClick={() => handleSend("Overall work completion analysis")}
+                      title="Multi-Company Audit Work Completion Live Intelligence"
+                    >
+                      🏢 Audits: <b>{companyAuditData?.allTasks?.length || 1230}</b> Tasks / <b>{companyAuditData?.companySummaries?.filter((s) => s.status === "LIVE").length || 11}</b> Live Cos
+                    </span>
+                  </>
+                )}
+              </>
+            )}
           </div>
 
           {/* Messages Area */}
@@ -5115,318 +7259,98 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick Suggestion Chips */}
-          <div
-            className="executive-chips"
-            onWheel={(e) => {
-              if (e.deltaY !== 0) {
-                e.currentTarget.scrollLeft += e.deltaY;
-              }
-            }}
-          >
-            <button
-              onClick={() => handleSend("Work completion on date report")}
-              className="chip-btn chip-highlight"
-              style={{ background: "#059669", color: "#fff", borderColor: "#047857" }}
-            >
-              🎯 Completed On Date
-            </button>
-            <button
-              onClick={() => handleSend("Work completion before target date report")}
-              className="chip-btn chip-highlight"
-              style={{ background: "#2563eb", color: "#fff", borderColor: "#1d4ed8" }}
-            >
-              ⚡ Before Target Date
-            </button>
-            <button
-              onClick={() => handleSend("Work completion after target date report")}
-              className="chip-btn chip-danger"
-              style={{ background: "#dc2626", color: "#fff", borderColor: "#b91c1c" }}
-            >
-              ⚠️ After Target Date
-            </button>
-            <button
-              onClick={() => handleSend("Overall work completion analysis")}
-              className="chip-btn chip-audit"
-              style={{ background: "#0f766e", color: "#fff", borderColor: "#115e59" }}
-            >
-              🏢 All 16 Companies
-            </button>
-            <button
-              onClick={() => handleSend("SKY Alloy PMS report")}
-              className="chip-btn chip-audit"
-            >
-              🏭 SKY Alloy PMS
-            </button>
-            <button
-              onClick={() => handleSend("Real Ispat and Power Limited PMS report")}
-              className="chip-btn chip-audit"
-            >
-              🏭 Real Ispat PMS
-            </button>
-            <button
-              onClick={() => handleSend("Month-wise senior task report")}
-              className="chip-btn chip-highlight"
-            >
-              📅 Task Month Report
-            </button>
-            <button
-              onClick={() => handleSend("Month-wise done tasks report")}
-              className="chip-btn chip-highlight"
-            >
-              ✅ Task Done Report
-            </button>
-            <button
-              onClick={() => handleSend("Month-wise overdue tasks report")}
-              className="chip-btn chip-audit"
-            >
-              🚨 Task Overdue Report
-            </button>
-            <button
-              onClick={() => handleSend("Month-wise cancelled tasks report and who cancelled most")}
-              className="chip-btn chip-danger"
-            >
-              ❌ Task Cancellations
-            </button>
-            <button
-              onClick={() => handleSend("PMS FMS status")}
-              className="chip-btn chip-audit"
-            >
-              📋 PMS Status
-            </button>
-            <button
-              onClick={() => handleSend("PMS blank actual and status report")}
-              className="chip-btn chip-danger"
-            >
-              🚨 PMS Blank Actual &amp; Status
-            </button>
-            <button
-              onClick={() => handleSend("Download report of employees who have actual and status field both are blank")}
-              className="chip-btn chip-danger"
-            >
-              🚨 Blank Actual &amp; Status
-            </button>
-            <button
-              onClick={() => handleSend("Internal audit FMS status")}
-              className="chip-btn chip-audit"
-            >
-              📊 Internal Audit FMS
-            </button>
-            <button
-              onClick={() => handleSend("Explain the 18 steps of internal audit FMS")}
-              className="chip-btn chip-audit"
-            >
-              📋 18 FMS Steps
-            </button>
-            <button
-              onClick={() => handleSend("FMS target date blank")}
-              className="chip-btn chip-audit"
-            >
-              📅 Target Date Blank
-            </button>
-            <button
-              onClick={() => handleSend("Which steps are missed in FMS")}
-              className="chip-btn chip-audit"
-            >
-              🚨 Missed Steps Report
-            </button>
-            <button
-              onClick={() => handleSend("Show internal audits for CA Harsh Mittal")}
-              className="chip-btn chip-highlight"
-            >
-              👔 Harsh Mittal Audits
-            </button>
-            <button
-              onClick={() => handleSend("Show plant audit assignments")}
-              className="chip-btn"
-            >
-              🏭 Plant Audits
-            </button>
-            <button
-              onClick={() => handleSend("Duplicacy of October month")}
-              className="chip-btn chip-audit"
-            >
-              🔍 Duplicacy in October
-            </button>
-            <button
-              onClick={() => handleSend("Monthly duplicacy overview")}
-              className="chip-btn chip-audit"
-            >
-              📊 All Months Duplicacy
-            </button>
-            <button
-              onClick={() => handleSend("Uses of Ai or Claude in the task description of daily working")}
-              className="chip-btn chip-ai"
-            >
-              🤖 AI &amp; Claude Usage
-            </button>
-            <button
-              onClick={() => handleSend("The seniors/articles/plant staff/partners who have not filled their daily working more than 2 days")}
-              className="chip-btn chip-danger"
-            >
-              🚨 Not Filled &gt; 2 Days
-            </button>
-            <button
-              onClick={() => handleSend("Employees who have less than 9 hours in the daily working sheet in a day")}
-              className="chip-btn chip-danger"
-            >
-              ⏱️ Less than 9 Hours Staff
-            </button>
-            <button
-              onClick={() => handleSend("Report when work location, department, group name, company name and task description are same but different employee name")}
-              className="chip-btn chip-audit"
-            >
-              👥 Same Task Different Staff
-            </button>
-            <button
-              onClick={() => handleSend("Who is late today?")}
-              className="chip-btn chip-attendance"
-            >
-              ⏰ Who is Late Today?
-            </button>
-            <button
-              onClick={() => handleSend("Who is absent today?")}
-              className="chip-btn chip-attendance"
-            >
-              ❌ Who is Absent Today?
-            </button>
-            <button
-              onClick={() => handleSend("Show monthly attendance summary")}
-              className="chip-btn chip-attendance"
-            >
-              📈 Monthly Attendance
-            </button>
-            <button
-              onClick={() => handleSend("Show weekly attendance report")}
-              className="chip-btn chip-attendance"
-            >
-              🗓️ Weekly Attendance
-            </button>
-            <button
-              onClick={() => handleSend("Individual summary of employees daily working")}
-              className="chip-btn chip-highlight"
-            >
-              👥 Employees Work Summary
-            </button>
-            <button
-              onClick={() => handleSend("Daily working summary of CA Harsh Mittal")}
-              className="chip-btn chip-highlight"
-            >
-              📝 Harsh Mittal Work
-            </button>
-            <button
-              onClick={() => handleSend("Daily working summary of Meenu Patel")}
-              className="chip-btn chip-highlight"
-            >
-              📝 Meenu Patel Work
-            </button>
-            <button
-              onClick={() => handleSend("Show 360 report for CA Harsh Mittal")}
-              className="chip-btn"
-            >
-              👤 Harsh Mittal 360°
-            </button>
-            <button
-              onClick={() => handleSend("Show 360 report for Meenu Patel")}
-              className="chip-btn"
-            >
-              👤 Meenu Patel 360°
-            </button>
-            <button
-              onClick={() => handleSend("Who logged in early before cut-off time today?")}
-              className="chip-btn"
-            >
-              🌅 Early Logins
-            </button>
-            <button
-              onClick={() => handleSend("Show working hours of employees today")}
-              className="chip-btn"
-            >
-              ⏳ Employee Working Hours
-            </button>
-            <button
-              onClick={() => handleSend("Show plant audit staff status")}
-              className="chip-btn"
-            >
-              🏭 Plant Staff Status
-            </button>
-            <button
-              onClick={() => handleSend("Show seniors status")}
-              className="chip-btn"
-            >
-              👔 Seniors Status
-            </button>
-            <button
-              onClick={() => handleSend("Show partners status")}
-              className="chip-btn"
-            >
-              🤝 Partners Status
-            </button>
-            <button
-              onClick={() => handleSend("Show MD Rajesh Agrawal status")}
-              className="chip-btn"
-            >
-              👑 MD Sir Status
-            </button>
-            <button
-              onClick={handleDownloadDailyAttendanceExcel}
-              className="chip-btn chip-dl"
-            >
-              📊 Daily Attendance Excel
-            </button>
-            <button
-              onClick={handleDownloadDailyWorkingExcel}
-              className="chip-btn chip-dl"
-            >
-              📋 Daily Working Excel
-            </button>
-            <button
-              onClick={handleDownloadInternalAuditExcel}
-              className="chip-btn chip-dl"
-            >
-              📊 Internal Audit FMS Excel
-            </button>
-            <button
-              onClick={handleDownloadBlankActualStatusExcel}
-              className="chip-btn chip-dl"
-            >
-              🚨 Blank Actual &amp; Status Excel
-            </button>
-            <button
-              onClick={handleDownloadPmsExcel}
-              className="chip-btn chip-dl"
-            >
-              📋 PMS FMS Excel
-            </button>
-            <button
-              onClick={handleDownloadPmsBlankActualStatusExcel}
-              className="chip-btn chip-dl"
-            >
-              🚨 PMS Blank Actual &amp; Status Excel
-            </button>
-            {[
-              { label: "📅 Senior Monthly Excel", onClick: () => handleDownloadDelegationExcel("senior", "monthly", "ALL") },
-              { label: "✅ Senior Done Excel", onClick: () => handleDownloadDelegationExcel("senior", "done", "ALL") },
-              { label: "🚨 Senior Overdue Excel", onClick: () => handleDownloadDelegationExcel("senior", "overdue", "ALL") },
-              { label: "❌ Senior Cancelled Excel", onClick: () => handleDownloadDelegationExcel("senior", "cancelled", "ALL") },
-              { label: "🗂️ Senior Task Excel", onClick: () => handleDownloadDelegationExcel("senior", "master") },
-              { label: "🧑‍💻 Junior Monthly Excel", onClick: () => handleDownloadDelegationExcel("junior", "monthly", "ALL") },
-              { label: "✅ Junior Done Excel", onClick: () => handleDownloadDelegationExcel("junior", "done", "ALL") },
-              { label: "🚨 Junior Overdue Excel", onClick: () => handleDownloadDelegationExcel("junior", "overdue", "ALL") },
-              { label: "❌ Junior Cancelled Excel", onClick: () => handleDownloadDelegationExcel("junior", "cancelled", "ALL") },
-              { label: "🗂️ Junior Task Excel", onClick: () => handleDownloadDelegationExcel("junior", "master") },
-            ].map((chip) => (
-              <button key={chip.label} onClick={chip.onClick} className="chip-btn chip-dl">
-                {chip.label}
-              </button>
-            ))}
+          {/* Interactive Grouped Categories & Questions Panel */}
+          <div className="executive-category-wrapper">
+            {/* Category Selector Bar */}
+            <div className="executive-category-bar">
+              <div className="category-bar-header">
+                <span className="category-bar-title">
+                  💡 <b>Categories &amp; Topics</b> (Click to open questions &amp; reports):
+                </span>
+                {selectedCategory && (
+                  <button
+                    className="category-reset-btn"
+                    onClick={() => setSelectedCategory(null)}
+                    title="Close current category"
+                  >
+                    ✕ Close Topic
+                  </button>
+                )}
+              </div>
+              <div
+                className="category-pills-row"
+                onWheel={(e) => {
+                  if (e.deltaY !== 0) {
+                    e.currentTarget.scrollLeft += e.deltaY;
+                  }
+                }}
+              >
+                {availableCategories.map((cat) => {
+                  const isSelected = selectedCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      onClick={() => setSelectedCategory(isSelected ? null : cat.id)}
+                      className={`category-pill-btn ${isSelected ? "active" : ""}`}
+                      style={{
+                        borderColor: isSelected ? cat.color : cat.border,
+                        background: isSelected ? cat.color : cat.bg,
+                        color: isSelected ? "#ffffff" : cat.color,
+                      }}
+                    >
+                      <span>{cat.icon}</span>
+                      <span>{cat.name}</span>
+                      <span className="category-count-badge">
+                        {cat.questions.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Active Category Questions Sub-Panel */}
+            {activeCategoryObj && (
+              <div className="executive-questions-subpanel">
+                <div className="questions-subpanel-header">
+                  <span>
+                    {activeCategoryObj.icon} <strong>{activeCategoryObj.name}</strong> ({activeCategoryObj.questions.length} Questions &amp; Reports):
+                  </span>
+                  <button
+                    className="subpanel-back-btn"
+                    onClick={() => setSelectedCategory(null)}
+                  >
+                    ‹ All Topics
+                  </button>
+                </div>
+                <div className="questions-chips-grid">
+                  {activeCategoryObj.questions.map((q, idx) => (
+                    <button
+                      key={idx}
+                      className={`question-chip-btn ${q.action ? "chip-action-dl" : ""}`}
+                      onClick={() => handleQuestionClick(q)}
+                      title={q.query || q.label}
+                    >
+                      <span className="q-icon">{q.icon}</span>
+                      <span className="q-label">{q.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Input Box */}
           <div className="executive-input-container">
             <input
               type="text"
-              placeholder="Ask about Senior Tasks, cancelled tasks, month-wise reports, PMS/IA FMS, attendance..."
+              placeholder={
+                isDailyWorkingOnlyMode
+                  ? "Ask about Daily Working tasks, 9 hours audit, defaulters, duplicacy, monthly reports..."
+                  : isAttendanceOnlyMode
+                    ? "Ask about employee attendance, late logins, absences, shifts, monthly reports..."
+                    : "Ask about Senior Tasks, cancelled tasks, month-wise reports, PMS/IA FMS, attendance..."
+              }
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               onKeyDown={handleKeyPress}

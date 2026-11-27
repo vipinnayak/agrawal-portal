@@ -53,7 +53,7 @@ function DaLakhanLal() {
           <button
             className="dw-attendance-btn"
             style={{ background: "#059669" }}
-            onClick={() => navigate("/employee-daily-working/Mohit%20Agrawal")}
+            onClick={() => navigate("/employee-daily-working/Lakhan%20Lal")}
           >
             💼 Daily Working
           </button>
@@ -72,7 +72,7 @@ function DaLakhanLal() {
         <div
           className="dw-stat-card dw-green"
           style={{ background: "linear-gradient(135deg, #059669 0%, #047857 100%)", color: "#ffffff", cursor: "pointer" }}
-          onClick={() => navigate("/employee-daily-working/Mohit%20Agrawal")}
+          onClick={() => navigate("/employee-daily-working/Lakhan%20Lal")}
         >
           <div className="dw-card-center">
             <h2 className="dw-big-number" style={{ fontSize: "28px", color: "#ffffff" }}>
@@ -178,3 +178,6 @@ function DaLakhanLal() {
     </div>
   );
 }
+
+export default DaLakhanLal;
+

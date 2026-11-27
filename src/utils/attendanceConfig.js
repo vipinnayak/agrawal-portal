@@ -102,11 +102,23 @@ export const KNOWN_EMPLOYEES_MAP = {
   "jitu": "PLANT_AUDIT",
   "khemlal sahu": "PLANT_AUDIT",
   "khemlal": "PLANT_AUDIT",
+  "kundan kumar": "PLANT_AUDIT",
+  "kundan kumar suman": "PLANT_AUDIT",
+  "sr-kundan kumar suman": "PLANT_AUDIT",
+  "sr kundan kumar suman": "PLANT_AUDIT",
   "kundan yadav": "PLANT_AUDIT",
   "kundan": "PLANT_AUDIT",
-  "nitish shende": "PLANT_AUDIT",
-  "nitish sindhe": "PLANT_AUDIT",
-  "nitish": "PLANT_AUDIT",
+  "lakhan lal": "PLANT_AUDIT",
+  "lakhan": "PLANT_AUDIT",
+  "rahul singh": "PLANT_AUDIT",
+  "rahul singh banjara": "PLANT_AUDIT",
+  "rahul banjara": "PLANT_AUDIT",
+  "t vijay shankar": "PLANT_AUDIT",
+  "t.vijay shankar": "PLANT_AUDIT",
+  "t. vijay shankar": "PLANT_AUDIT",
+  "vijay shankar": "PLANT_AUDIT",
+  "t vijay": "PLANT_AUDIT",
+  "t.vijay": "PLANT_AUDIT",
   "tr dewangan": "PLANT_AUDIT",
   "t r dewangan": "PLANT_AUDIT",
   "sr tr dewangan": "PLANT_AUDIT",
@@ -117,8 +129,14 @@ export const KNOWN_EMPLOYEES_MAP = {
   "akash yadav": "PLANT_AUDIT",
   "rohit vibhar": "PLANT_AUDIT",
   "vikas singh": "PLANT_AUDIT",
+  "krishnakant shriwas": "PLANT_AUDIT",
+  "krishnakant": "PLANT_AUDIT",
+  "krishna kant shriwas": "PLANT_AUDIT",
+  "krishna kant": "PLANT_AUDIT",
 
   // Articles (Verified 31 Articles)
+  "abhishek soni": "ARTICLE",
+  "abhishek": "ARTICLE",
   "aditya raj singh": "ARTICLE",
   "aditya raj": "ARTICLE",
   "akshita agrawal": "ARTICLE",
@@ -131,6 +149,8 @@ export const KNOWN_EMPLOYEES_MAP = {
   "pihu agrawal": "ARTICLE",
   "piyush verma": "ARTICLE",
   "poorva sharma": "ARTICLE",
+  "punit chopra": "ARTICLE",
+  "punit": "ARTICLE",
   "sania dalwani": "ARTICLE",
   "sanidhya nahar": "ARTICLE",
   "sarthak jain": "ARTICLE",
@@ -149,6 +169,11 @@ export const KNOWN_EMPLOYEES_MAP = {
   "radhika singh": "ARTICLE",
   "manvi roy": "ARTICLE",
   "moksh jain": "ARTICLE",
+  "mohit agrawal": "ARTICLE",
+  "mohit agrwal": "ARTICLE",
+  "mohit": "ARTICLE",
+  "nikita sahu": "ARTICLE",
+  "nikita": "ARTICLE",
   "sonal meghani": "ARTICLE",
   "sonal meghali": "ARTICLE",
   "sushant tiwari": "ARTICLE",
@@ -181,9 +206,6 @@ export const KNOWN_EMPLOYEES_MAP = {
   "ca chandan singh": "SENIOR",
   "drishti chandnani": "SENIOR",
   "ca drishti chandnani": "SENIOR",
-  "harsh sharma": "SENIOR",
-  "ca harsh sharma": "SENIOR",
-  "harsh sharma sir": "SENIOR",
   "pankaj agrawal": "SENIOR",
   "ca pankaj agrawal": "SENIOR",
   "pratibha agrawal": "SENIOR",
@@ -198,13 +220,11 @@ export const KNOWN_EMPLOYEES_MAP = {
 
   // Back Office (Explicit mappings to prevent single-name collisions)
   "priya yadav": "BACK_OFFICE",
-  "rahul singh banjara": "BACK_OFFICE",
   "vikas sarthi": "BACK_OFFICE",
   "babita": "BACK_OFFICE",
   "babita hr": "BACK_OFFICE",
   "meenu patel": "BACK_OFFICE",
   "amit chandrakar": "BACK_OFFICE",
-  "ashu gupta": "BACK_OFFICE",
   "bhavika namdev": "BACK_OFFICE",
   "khushali sahu": "BACK_OFFICE",
   "supriya kurrey": "BACK_OFFICE",
@@ -231,7 +251,6 @@ export const SINGLE_NAME_FALLBACK = {
   babita: "BACK_OFFICE",
   meenu: "BACK_OFFICE",
   amit: "BACK_OFFICE",
-  ashu: "BACK_OFFICE",
   bhavika: "BACK_OFFICE",
   supriya: "BACK_OFFICE",
   tushar: "BACK_OFFICE",
@@ -244,18 +263,30 @@ export const SINGLE_NAME_FALLBACK = {
   tr: "PLANT_AUDIT",
   gauri: "PLANT_AUDIT",
   gaurishankar: "PLANT_AUDIT",
+  kundan: "PLANT_AUDIT",
+  lakhan: "PLANT_AUDIT",
+  krishnakant: "PLANT_AUDIT",
+  mohit: "ARTICLE",
+  moksh: "ARTICLE",
+  nikita: "ARTICLE",
+  abhishek: "ARTICLE",
+  punit: "ARTICLE",
+  vijay: "PLANT_AUDIT",
+  tvijay: "PLANT_AUDIT",
 };
 
 // CAs / Seniors / Partners / MD
 
 // Normalize clean name for lookup
-export const normalizeName = (str = "") =>
-  (str || "")
+export const normalizeName = (str = "") => {
+  const val = typeof str === "string" ? str : (str?.name || str?.rawName || str?.clean || str?.cleanDoer || "");
+  return (val || "")
     .toLowerCase()
     .replace(/^(ca|cma|cs|adv|mr|mrs|ms|dr|sr)\b[\s-]*/i, "")
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+};
 
 // Special Individual Employee Shift Overrides (e.g. CMA Pratibha Agrawal 10:30 AM to 7:00 PM)
 export const INDIVIDUAL_EMPLOYEE_SHIFTS = {
@@ -361,12 +392,14 @@ export function getEmployeeCategoryInfo(
       : DEFAULT_SHIFT_POLICIES;
   const isEmpNameObj = typeof employeeName === "object" && employeeName !== null;
   const rowObj = typeof row === "string" ? { Department: row } : isEmpNameObj ? employeeName : (row || {});
-  const strEmpName = typeof employeeName === "string" ? employeeName : "";
+  const strEmpName = typeof employeeName === "string" ? employeeName : (employeeName?.name || employeeName?.rawName || "");
   const rawName = (
     strEmpName ||
     rowObj.Employee ||
     rowObj.employeeName ||
     rowObj.doerName ||
+    rowObj.name ||
+    rowObj.rawName ||
     ""
   ).trim();
   const clean = normalizeName(rawName);
@@ -446,6 +479,53 @@ export function getEmployeeCategoryInfo(
     rawName.toLowerCase().includes("gaurishankar") ||
     rawName.toLowerCase().includes("gauri shankar") ||
     rawName.toLowerCase().includes("gauri sharma")
+  ) {
+    return resolvePolicy(policies.PLANT_AUDIT);
+  }
+  if (
+    clean === "kundan kumar" ||
+    clean === "kundan kumar suman" ||
+    clean.includes("kundan kumar") ||
+    rawName.toLowerCase().includes("kundan kumar")
+  ) {
+    return resolvePolicy(policies.PLANT_AUDIT);
+  }
+  if (
+    clean === "mohit agrawal" ||
+    clean === "mohit agrwal" ||
+    clean === "mohit" ||
+    rawName.toLowerCase().includes("mohit agrawal")
+  ) {
+    return resolvePolicy(policies.ARTICLE);
+  }
+  if (
+    clean === "krishnakant shriwas" ||
+    clean === "krishnakant" ||
+    clean.includes("krishnakant") ||
+    rawName.toLowerCase().includes("krishnakant")
+  ) {
+    return resolvePolicy(policies.PLANT_AUDIT);
+  }
+  if (
+    clean === "lakhan lal" ||
+    clean.includes("lakhan lal") ||
+    rawName.toLowerCase().includes("lakhan lal")
+  ) {
+    return resolvePolicy(policies.PLANT_AUDIT);
+  }
+  if (
+    clean === "rahul singh" ||
+    clean === "rahul singh banjara" ||
+    clean.includes("rahul singh") ||
+    rawName.toLowerCase().includes("rahul singh")
+  ) {
+    return resolvePolicy(policies.PLANT_AUDIT);
+  }
+  if (
+    clean === "t vijay shankar" ||
+    clean === "vijay shankar" ||
+    clean.includes("vijay shankar") ||
+    rawName.toLowerCase().includes("vijay shankar")
   ) {
     return resolvePolicy(policies.PLANT_AUDIT);
   }
@@ -608,7 +688,6 @@ export const SENIORS_LIST = [
   { key: "kanha_kedia", name: "CA Kanha Kedia", role: "Senior", icon: "👔" },
   { key: "chandan_singh", name: "CA Chandan Singh", role: "Senior", icon: "👔" },
   { key: "drishti_chandnani", name: "CA Drishti Chandnani", role: "Senior", icon: "👔" },
-  { key: "harsh_sharma", name: "CA Harsh Sharma", role: "Senior", icon: "👔" },
   { key: "pankaj_agrawal", name: "CA Pankaj Agrawal", role: "Senior", icon: "👔" },
   { key: "pratibha_agrawal", name: "CMA Pratibha Agrawal", role: "Senior", icon: "⭐" },
   { key: "priya_dani", name: "CMA Priya Dani", role: "Senior", icon: "👔" },
@@ -647,6 +726,7 @@ export function isSenior(employeeName = "", row = {}, dynamicMap = null) {
  * Verified Articles Master List (31 Articles)
  */
 export const ARTICLES_LIST = [
+  { key: "abhishek_soni", name: "Abhishek Soni", role: "Article", icon: "📚" },
   { key: "aditya_raj_singh", name: "Aditya Raj Singh", role: "Article", icon: "📚" },
   { key: "akshita_agrawal", name: "Akshita Agrawal", role: "Article", icon: "📚" },
   { key: "anirudh_agrawal", name: "Anirudh Agrawal", role: "Article", icon: "📚" },
@@ -658,13 +738,16 @@ export const ARTICLES_LIST = [
   { key: "mahak_khatri", name: "Mahak Khatri", role: "Article", icon: "📚" },
   { key: "manvi_roy", name: "Manvi Roy", role: "Article", icon: "📚" },
   { key: "moksh_jain", name: "Moksh Jain", role: "Article", icon: "📚" },
+  { key: "mohit_agrawal", name: "Mohit Agrawal", role: "Article", icon: "📚" },
   { key: "mukti_pathak", name: "Mukti Pathak", role: "Article", icon: "📚" },
   { key: "naresh_prajapati", name: "Naresh Prajapati", role: "Article", icon: "📚" },
   { key: "nikhil_dawani", name: "Nikhil Dawani", role: "Article", icon: "📚" },
+  { key: "nikita_sahu", name: "Nikita Sahu", role: "Article", icon: "📚" },
   { key: "palak_dodani", name: "Palak Dodani", role: "Article", icon: "📚" },
   { key: "pihu_agrawal", name: "Pihu Agrawal", role: "Article", icon: "📚" },
   { key: "piyush_verma", name: "Piyush Verma", role: "Article", icon: "📚" },
   { key: "poorva_sharma", name: "Poorva Sharma", role: "Article", icon: "📚" },
+  { key: "punit_chopra", name: "Punit Chopra", role: "Article", icon: "📚" },
   { key: "radhika_singh", name: "Radhika Singh Bhatia", role: "Article", icon: "📚" },
   { key: "sania_dalwani", name: "Sania Dalwani", role: "Article", icon: "📚" },
   { key: "sanidhya_nahar", name: "Sanidhya Nahar", role: "Article", icon: "📚" },
@@ -703,6 +786,24 @@ export function isPlantStaff(employeeName = "", row = {}, dynamicMap = null) {
   const key = cat?.categoryKey || cat?.key;
   return key === "PLANT_AUDIT";
 }
+
+export const PLANT_AUDIT_STAFF_LIST = [
+  "Dayalu Dewangan",
+  "Gaurishankar Sharma",
+  "Jeetu Tati",
+  "Khemlal Sahu",
+  "Kundan Kumar",
+  "Kundan Yadav",
+  "Lakhan Lal",
+  "Rahul Singh",
+  "Rahul Singh Banjara",
+  "Rohit Vibhar",
+  "TR Dewangan",
+  "T.Vijay Shankar",
+  "Akash Yadav",
+  "Vikas Singh",
+  "Krishnakant Shriwas",
+];
 
 
 

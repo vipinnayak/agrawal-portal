@@ -10,7 +10,11 @@ import {
   isSenior,
   isArticle,
   isPlantStaff,
-} from "./attendanceConfig";
+  PARTNERS_LIST,
+  SENIORS_LIST,
+  ARTICLES_LIST,
+  PLANT_AUDIT_STAFF_LIST,
+} from "./attendanceConfig.js";
 
 export const DAILY_WORKING_GOOGLE_SHEET_ID =
   "1w23vFtte_BAus75NtgicyNnxV-dI2yxvrcFdkE6cIO4";
@@ -21,6 +25,9 @@ export const DAILY_WORKING_GOOGLE_SHEET_URL =
 export const DAILY_WORKING_API =
   "https://script.google.com/macros/s/AKfycbyVRDZmhX_nApCD5RPIlNNcP5xKRGQuJDQof0x2QvCxtUNeozMggmXAw-aX7fH-gjq1kQ/exec";
 
+export const DAILY_WORKING_BACKUP_API =
+  "https://script.google.com/macros/s/AKfycbxxpPkbUro0RnA8l9ISCOETI0PNaZaAF6EBeR3gOMDhEOP66z5ldfmXxv-yqVrdDDXf9w/exec";
+
 export const DAILY_WORKING_SUBMIT_API = DAILY_WORKING_API;
 
 /**
@@ -29,7 +36,7 @@ export const DAILY_WORKING_SUBMIT_API = DAILY_WORKING_API;
 let cachedDailyWorkingLogs = null;
 let inFlightDailyWorkingPromise = null;
 let lastDailyWorkingCacheTime = 0;
-const DAILY_WORKING_CACHE_TTL = 3 * 60 * 1000; // 3 minutes
+const DAILY_WORKING_CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
 /**
  * Get current Daily Working Web App URL (supports custom deployed Apps Script)
@@ -37,12 +44,20 @@ const DAILY_WORKING_CACHE_TTL = 3 * 60 * 1000; // 3 minutes
 export function getDailyWorkingWebAppUrl() {
   if (typeof window !== "undefined" && window.localStorage) {
     const override = window.localStorage.getItem("daily_working_webapp_url");
+    // Ensure that only active/verified Web App URLs are respected, clearing any stale old URLs
     if (
       override &&
       override.trim() &&
-      !override.includes("AKfycbxChm2tuSBdFiwLATUq4THD01CMfytH0S8KJuXGobPPkxEJCbeSs7y_tVCD9rMJ2cr2Rw")
+      !override.includes("AKfycbyGKRgJEUh6192PwnXejUDkw8GueWOxg5ryT7E2x3Aueb49_9YJM_xkeznAmoYhDj71Tg") &&
+      !override.includes("AKfycbxxpPkbUro0RnA8l9ISCOETI0PNaZaAF6EBeR3gOMDhEOP66z5ldfmXxv-yqVrdDDXf9w")
     ) {
       return override.trim();
+    }
+    // Clean up outdated or invalid local storage override
+    if (override) {
+      try {
+        window.localStorage.removeItem("daily_working_webapp_url");
+      } catch (_) {}
     }
   }
   return DAILY_WORKING_API;
@@ -113,8 +128,6 @@ export const DEDICATED_PAGE_MAP = {
   "cma priya dani": "/daily-working-priya",
   "vikas goyal": "/daily-working-Vikas",
   "ca vikas goyal": "/daily-working-Vikas",
-  "harsh sharma": "/daily-working-harsh-sharma",
-  "ca harsh sharma": "/daily-working-harsh-sharma",
   "kanha kedia": "/daily-working-Kanha",
   "ca kanha kedia": "/daily-working-Kanha",
   "chandan singh": "/daily-working-chandan",
@@ -161,9 +174,22 @@ export const formatExcelOrStringDate = (val) => {
     }
   }
 
-  // Check if it's already DD/MM/YYYY
-  if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(strVal)) {
-    return strVal;
+  // Check if it's YYYY/MM/DD or YYYY-MM-DD (format directly without timezone shift)
+  const yyyymmdd = strVal.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+  if (yyyymmdd) {
+    const y = yyyymmdd[1];
+    const m = yyyymmdd[2].padStart(2, "0");
+    const d = yyyymmdd[3].padStart(2, "0");
+    return `${d}/${m}/${y}`;
+  }
+
+  // Check if it's already DD/MM/YYYY or DD-MM-YYYY
+  const ddmmyyyy = strVal.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
+  if (ddmmyyyy) {
+    const d = ddmmyyyy[1].padStart(2, "0");
+    const m = ddmmyyyy[2].padStart(2, "0");
+    const y = ddmmyyyy[3];
+    return `${d}/${m}/${y}`;
   }
 
   // Check if it's an ISO or parseable date string
@@ -228,18 +254,18 @@ export const MONTH_NAMES = [
 ];
 
 export const MONTH_ALIAS_MAP = {
-  jan: 1, january: 1,
-  feb: 2, february: 2,
-  mar: 3, march: 3,
-  apr: 4, april: 4,
+  jan: 1, january: 1, januauary: 1, janurary: 1, janauary: 1, jany: 1,
+  feb: 2, february: 2, febuary: 2, februrary: 2, februry: 2,
+  mar: 3, march: 3, maarch: 3,
+  apr: 4, april: 4, aprl: 4,
   may: 5,
   jun: 6, june: 6,
   jul: 7, july: 7,
-  aug: 8, august: 8,
-  sep: 9, sept: 9, september: 9,
-  oct: 10, october: 10,
-  nov: 11, november: 11,
-  dec: 12, december: 12,
+  aug: 8, august: 8, agust: 8, aguest: 8, augst: 8,
+  sep: 9, sept: 9, september: 9, setember: 9,
+  oct: 10, october: 10, octobar: 10, octobre: 10,
+  nov: 11, november: 11, novmber: 11, novembar: 11,
+  dec: 12, december: 12, dicember: 12, decembre: 12,
 };
 
 /**
@@ -354,13 +380,14 @@ export const parseTargetMonthFromQuery = (queryText = "", defaultYear = null) =>
   for (const [alias, mNum] of Object.entries(MONTH_ALIAS_MAP)) {
     const reg = new RegExp(`\\b${alias}\\b`, "i");
     if (reg.test(q)) {
-      const year = foundYear || defaultYear || (mNum > curMonth ? curYear - 1 : curYear);
+      const year = foundYear || defaultYear || curYear;
       return {
         month: mNum,
         year,
         key: `${year}-${String(mNum).padStart(2, "0")}`,
         label: `${MONTH_NAMES[mNum - 1]} ${year}`,
         monthName: MONTH_NAMES[mNum - 1],
+        hasExplicitYear: Boolean(foundYear),
       };
     }
   }
@@ -537,59 +564,88 @@ export const normalizeDailyWorkingRow = (entry) => {
   if (!entry || typeof entry !== "object") return entry;
   const doer =
     entry.doerName ||
+    entry.employeeName ||
+    entry.employee ||
+    entry.Employee ||
     entry["Doer Name"] ||
     entry["Doer"] ||
-    entry.employeeName ||
     entry["Employee Name"] ||
     entry["Employee"] ||
     entry.name ||
     entry["Name"] ||
     "";
 
+  const taskDesc =
+    entry.taskDescription ||
+    entry.task ||
+    entry.Task ||
+    entry["Task Description"] ||
+    entry.description ||
+    entry["Description"] ||
+    entry["Work Done"] ||
+    "";
+
+  const company =
+    entry.companyName ||
+    entry.company ||
+    entry.Company ||
+    entry["Company Name"] ||
+    entry["Company"] ||
+    entry["Client Name"] ||
+    entry["Client"] ||
+    "";
+
+  const group =
+    entry.groupName ||
+    entry.group ||
+    entry.Group ||
+    entry["Group Name"] ||
+    entry["Group"] ||
+    "";
+
+  const rawDate =
+    entry.date ||
+    entry.Date ||
+    entry["Working Date"] ||
+    entry["Work Date"] ||
+    entry["Date of Work"] ||
+    entry.timestamp ||
+    entry.TimeStamp ||
+    entry.Timestamp ||
+    "";
+
+  const rawTimestamp =
+    entry.timestamp ||
+    entry.TimeStamp ||
+    entry.Timestamp ||
+    entry.date ||
+    "";
+
+  const time =
+    entry.timeGiven ||
+    entry.time ||
+    entry.duration ||
+    entry["Time Given"] ||
+    entry["Time Given HH:MM"] ||
+    entry["Time Given Minutes"] ||
+    entry.timeGivenMinutes ||
+    entry.timeGivenHHMM ||
+    entry["Hours"] ||
+    "";
+
   return {
-    timestamp: entry.timestamp || entry["Timestamp"] || "",
-    date:
-      entry.date ||
-      entry["Date"] ||
-      entry["Working Date"] ||
-      entry["Work Date"] ||
-      entry["Date of Work"] ||
-      "",
+    ...entry,
+    timestamp: rawTimestamp,
+    date: rawDate,
     doerName: doer,
     employeeName: doer,
     department: entry.department || entry["Department"] || entry["Dept"] || "",
     period: entry.period || entry["Period"] || entry["Audit Period"] || "",
     location: entry.location || entry["Location"] || entry["Work Location"] || "",
-    groupName:
-      entry.groupName ||
-      entry["Group Name"] ||
-      entry["Group"] ||
-      entry.group ||
-      "",
-    companyName:
-      entry.companyName ||
-      entry["Company Name"] ||
-      entry["Company"] ||
-      entry.company ||
-      entry["Client Name"] ||
-      entry["Client"] ||
-      "",
-    taskDescription:
-      entry.taskDescription ||
-      entry["Task Description"] ||
-      entry.description ||
-      entry["Description"] ||
-      entry["Work Done"] ||
-      entry["Task"] ||
-      "",
-    timeGiven:
-      entry.timeGiven ||
-      entry["Time Given"] ||
-      entry.time ||
-      entry["Time"] ||
-      entry["Hours"] ||
-      entry["Duration"] ||
-      "",
+    groupName: group,
+    companyName: company,
+    taskDescription: taskDesc,
+    timeGiven: time,
     missingDate:
       entry.missingDate ||
       entry["Missing Date"] ||
@@ -601,7 +657,6 @@ export const normalizeDailyWorkingRow = (entry) => {
       entry["Last Updated"] ||
       entry["Last Updated Date"] ||
       "",
-    ...entry,
   };
 };
 
@@ -780,8 +835,9 @@ export const mergeWithSeededEntries = (list = []) => {
  */
 export async function fetchDailyWorkingLogs(forceRefresh = false) {
   const now = Date.now();
-  if (!forceRefresh && cachedDailyWorkingLogs && now - lastDailyWorkingCacheTime < DAILY_WORKING_CACHE_TTL) {
-    return cachedDailyWorkingLogs;
+  const globalCached = typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : null;
+  if (!forceRefresh && (cachedDailyWorkingLogs || globalCached) && now - lastDailyWorkingCacheTime < DAILY_WORKING_CACHE_TTL) {
+    return cachedDailyWorkingLogs || globalCached;
   }
   if (!forceRefresh && inFlightDailyWorkingPromise) {
     return inFlightDailyWorkingPromise;
@@ -792,23 +848,71 @@ export async function fetchDailyWorkingLogs(forceRefresh = false) {
     const targetUrl = getDailyWorkingWebAppUrl();
     try {
       const res = await fetch(targetUrl);
-      const json = await res.json();
-      const rawList = json.data || (Array.isArray(json) ? json : []);
-      if (rawList && rawList.length > 0) {
-        const normalized = rawList.map(normalizeDailyWorkingRow);
-        cachedDailyWorkingLogs = normalized;
-        lastDailyWorkingCacheTime = Date.now();
-        lastDailyWorkingSource = {
-          type: "live_webapp",
-          isSheetRestricted: false,
-          sheetId: DAILY_WORKING_GOOGLE_SHEET_ID,
-          rowsCount: normalized.length,
-          sheetName: json.sheetName || "All Daily Working",
-        };
-        return normalized;
+      const text = await res.text();
+      if (text.startsWith("{") || text.startsWith("[")) {
+        const json = JSON.parse(text);
+        const rawList =
+          json.report?.records ||
+          json.report?.data ||
+          json.data ||
+          json.records ||
+          json.rows ||
+          json.result ||
+          (Array.isArray(json) ? json : []);
+        if (rawList && rawList.length > 0) {
+          const normalized = rawList.map(normalizeDailyWorkingRow);
+          cachedDailyWorkingLogs = normalized;
+          if (typeof window !== "undefined") {
+            window.__AJC_CACHED_DAILY_WORKING_LOGS__ = normalized;
+          }
+          lastDailyWorkingCacheTime = Date.now();
+          lastDailyWorkingSource = {
+            type: "live_webapp",
+            isSheetRestricted: false,
+            sheetId: DAILY_WORKING_GOOGLE_SHEET_ID,
+            rowsCount: normalized.length,
+            sheetName: json.sheetName || json.report?.sheetName || "All Daily Working",
+          };
+          return normalized;
+        }
+      } else {
+        console.warn("Primary Web App returned non-JSON response (e.g. doGet not defined):", text.slice(0, 150));
       }
     } catch (err) {
-      console.warn("Failed fetching from live Web App URL:", err);
+      console.warn("Failed fetching from primary Web App URL:", err);
+    }
+
+    // 1b. Backup Verified Web App API (if Primary returned HTML/doGet error)
+    if (targetUrl !== DAILY_WORKING_BACKUP_API) {
+      try {
+        const bRes = await fetch(DAILY_WORKING_BACKUP_API);
+        const bJson = await bRes.json();
+        const bRawList =
+          bJson.report?.records ||
+          bJson.report?.data ||
+          bJson.data ||
+          bJson.records ||
+          bJson.rows ||
+          (Array.isArray(bJson) ? bJson : []);
+        if (bRawList && bRawList.length > 0) {
+          const normalized = bRawList.map(normalizeDailyWorkingRow);
+          cachedDailyWorkingLogs = normalized;
+          if (typeof window !== "undefined") {
+            window.__AJC_CACHED_DAILY_WORKING_LOGS__ = normalized;
+          }
+          lastDailyWorkingCacheTime = Date.now();
+          lastDailyWorkingSource = {
+            type: "verified_backup_webapp",
+            isSheetRestricted: false,
+            sheetId: DAILY_WORKING_GOOGLE_SHEET_ID,
+            rowsCount: normalized.length,
+            sheetName: bJson.sheetName || bJson.report?.sheetName || "All Daily Working",
+          };
+          return normalized;
+        }
+      } catch (bErr) {
+        console.warn("Backup Web App URL failed:", bErr);
+      }
     }
 
     // 2. Fallback: Direct Google Sheet GViz API (if sheet made public)
@@ -820,6 +924,9 @@ export async function fetchDailyWorkingLogs(forceRefresh = false) {
       if (gvizRows && gvizRows.length > 0) {
         const normalized = gvizRows.map(normalizeDailyWorkingRow);
         cachedDailyWorkingLogs = normalized;
+        if (typeof window !== "undefined") {
+          window.__AJC_CACHED_DAILY_WORKING_LOGS__ = normalized;
+        }
         lastDailyWorkingCacheTime = Date.now();
         lastDailyWorkingSource = {
           type: "google_sheet_direct",
@@ -915,11 +1022,18 @@ export function buildUnifiedDailyWorkingProfiles({
   punchLogs = [],
   employeeMaster = [],
   dropdownDoers = [],
-}) {
+} = {}) {
+  const safeWorkingLogs = Array.isArray(workingLogs) ? workingLogs : [];
+  const safePunchLogs = Array.isArray(punchLogs) ? punchLogs : [];
+  const safeEmployeeMaster = Array.isArray(employeeMaster) ? employeeMaster : [];
+  const safeDropdownDoers = Array.isArray(dropdownDoers) ? dropdownDoers : [];
+
   // 1. Collect all unique employee names
   const employeeMap = new Map();
 
-  const getOrCreate = (rawName, defaultDept = "") => {
+  const getOrCreate = (rawInput, defaultDept = "") => {
+    if (!rawInput) return null;
+    const rawName = typeof rawInput === "string" ? rawInput : (rawInput?.name || rawInput?.rawName || "");
     if (!rawName) return null;
     const clean = normalizeName(rawName);
     if (!clean) return null;
@@ -930,7 +1044,7 @@ export function buildUnifiedDailyWorkingProfiles({
 
       employeeMap.set(clean, {
         id: clean,
-        rawName: rawName.trim(),
+        rawName: (typeof rawName === "string" ? rawName : String(rawName)).trim(),
         normalizedName: clean,
         department: defaultDept || category.label || "General",
         category,
@@ -964,8 +1078,34 @@ export function buildUnifiedDailyWorkingProfiles({
     return item;
   };
 
+  // Pre-register official roster from attendanceConfig
+  if (Array.isArray(PARTNERS_LIST)) {
+    PARTNERS_LIST.forEach((item) => {
+      const name = typeof item === "string" ? item : (item?.name || item?.rawName || "");
+      if (name) getOrCreate(name, "Partner");
+    });
+  }
+  if (Array.isArray(SENIORS_LIST)) {
+    SENIORS_LIST.forEach((item) => {
+      const name = typeof item === "string" ? item : (item?.name || item?.rawName || "");
+      if (name) getOrCreate(name, "Senior");
+    });
+  }
+  if (Array.isArray(ARTICLES_LIST)) {
+    ARTICLES_LIST.forEach((item) => {
+      const name = typeof item === "string" ? item : (item?.name || item?.rawName || "");
+      if (name) getOrCreate(name, "Article");
+    });
+  }
+  if (Array.isArray(PLANT_AUDIT_STAFF_LIST)) {
+    PLANT_AUDIT_STAFF_LIST.forEach((item) => {
+      const name = typeof item === "string" ? item : (item?.name || item?.rawName || "");
+      if (name) getOrCreate(name, "Plant Audit");
+    });
+  }
+
   // Populate from Employee Master
-  employeeMaster.forEach((emp) => {
+  safeEmployeeMaster.forEach((emp) => {
     if (emp && emp.Name) {
       const item = getOrCreate(emp.Name, emp.Department || "");
       if (item) {
@@ -977,14 +1117,14 @@ export function buildUnifiedDailyWorkingProfiles({
   });
 
   // Populate from Dropdown Doers
-  dropdownDoers.forEach((doerName) => {
+  safeDropdownDoers.forEach((doerName) => {
     if (doerName && typeof doerName === "string") {
       getOrCreate(doerName);
     }
   });
 
   // Populate from Punch Attendance
-  punchLogs.forEach((p) => {
+  safePunchLogs.forEach((p) => {
     if (p && p.Employee) {
       const item = getOrCreate(p.Employee);
       if (item) {
@@ -1016,7 +1156,7 @@ export function buildUnifiedDailyWorkingProfiles({
     year: "numeric",
   });
 
-  workingLogs.forEach((entry) => {
+  safeWorkingLogs.forEach((entry) => {
     if (!entry) return;
     const doerName = entry.doerName || entry.employeeName || "";
     if (!doerName) return;
@@ -1053,6 +1193,23 @@ export function buildUnifiedDailyWorkingProfiles({
   });
 
   // Compute aggregated stats per employee
+  // Determine recent working days (Monday-Saturday, excluding Sundays) for missing working days check
+  const now = new Date();
+  const recentWorkingDays = [];
+  for (let i = 1; i <= 14 && recentWorkingDays.length < 7; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    if (d.getDay() !== 0) {
+      // Exclude Sundays (official weekly off)
+      recentWorkingDays.push(
+        d.toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        })
+      );
+    }
+  }
+
   const profiles = Array.from(employeeMap.values()).map((item) => {
     // Sort entries newest first
     item.workingEntries.sort((a, b) => {
@@ -1075,6 +1232,19 @@ export function buildUnifiedDailyWorkingProfiles({
     const todayEntries = item.workingEntries.filter((e) => e.isToday);
     item.todayEntriesCount = todayEntries.length;
     item.submittedToday = todayEntries.length > 0;
+
+    // If item.missingDates was not populated from form/sheet, dynamically compute missing working days
+    if (!item.missingDates || item.missingDates.length === 0) {
+      const submittedDateSet = new Set(
+        item.workingEntries.map((e) => e.formattedDate).filter(Boolean)
+      );
+      if (item.totalEntries > 0) {
+        const missing = recentWorkingDays.filter((d) => !submittedDateSet.has(d));
+        item.missingDates = missing;
+      } else {
+        item.missingDates = recentWorkingDays.slice(0, 5);
+      }
+    }
 
     return item;
   });
@@ -1170,8 +1340,8 @@ export const exportDailyWorkingToExcel = async (profiles = [], allEntries = []) 
     const repeatedSummaryText =
       dupe && dupe.duplicatedTasks.length > 0
         ? dupe.duplicatedTasks
-            .map((t) => `[Repeated ${t.totalRepetitions} times] "${t.representativeTask}"`)
-            .join(" | ")
+          .map((t) => `[Repeated ${t.totalRepetitions} times] "${t.representativeTask}"`)
+          .join(" | ")
         : "No repeated tasks (100% Unique)";
 
     const row = summarySheet.addRow([
@@ -2070,8 +2240,8 @@ export const exportDuplicacyReportToExcel = async (workingLogs = [], profiles = 
       m.riskLevel === "CLEAN"
         ? "100% UNIQUE (CLEAN)"
         : m.riskLevel === "HIGH"
-        ? "HIGH DUPLICACY RISK"
-        : "MODERATE REPETITION";
+          ? "HIGH DUPLICACY RISK"
+          : "MODERATE REPETITION";
 
     const recText =
       m.riskLevel === "CLEAN"
@@ -4169,7 +4339,13 @@ export function auditDailyWorkingMonthly(workingLogs = [], profiles = [], scopeO
     };
   }
 
-  const scopedLogs = (workingLogs || []).filter((l) => isEntryInMonth(l, spec.month, spec.year));
+  let scopedLogs = (workingLogs || []).filter((l) => isEntryInMonth(l, spec.month, spec.year));
+  if (scopedLogs.length === 0 && !spec.hasExplicitYear) {
+    scopedLogs = (workingLogs || []).filter((l) => {
+      const my = getMonthYearInfo(l.date || l.timestamp);
+      return my && my.month === spec.month;
+    });
+  }
   const bucket = aggregateDailyWorkingMonthBucket(scopedLogs, spec);
   const dupeAudit = auditTaskDescriptionDuplicacy(scopedLogs, profiles);
   const nineHrAudit = auditEmployeesLessThanNineHours(workingLogs, profiles, spec.key);
@@ -4190,13 +4366,41 @@ export function auditDailyWorkingMonthly(workingLogs = [], profiles = [], scopeO
 /**
  * Generates Chatbot Markdown report for Daily Working Monthly Reports (All Months OR Specific Month only).
  */
-export function getDailyWorkingMonthlyChatbotReport(workingLogs = [], profiles = [], queryText = "") {
-  if (!workingLogs || workingLogs.length === 0) {
-    return `📝 **Daily Working Monthly Report**:\n\nDaily working logs are still syncing from Google Sheet. Please wait a moment and try again.`;
+export async function getDailyWorkingMonthlyChatbotReport(workingLogs = [], profiles = [], queryText = "") {
+  let effectiveLogs =
+    workingLogs && workingLogs.length > 0
+      ? workingLogs
+      : cachedDailyWorkingLogs ||
+        (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : null) ||
+        [];
+
+  if (!effectiveLogs || effectiveLogs.length === 0) {
+    try {
+      effectiveLogs = await fetchDailyWorkingLogs();
+    } catch (_) {
+      effectiveLogs = [];
+    }
+  }
+
+  if (!effectiveLogs || effectiveLogs.length === 0) {
+    effectiveLogs = SEEDED_DAILY_WORKING_ENTRIES.map(normalizeDailyWorkingRow);
+  }
+
+  let effectiveProfiles =
+    profiles && profiles.length > 0
+      ? profiles
+      : (typeof window !== "undefined" ? window.__AJC_CACHED_PROFILES__ : null) || [];
+
+  if (!effectiveProfiles || effectiveProfiles.length === 0) {
+    try {
+      effectiveProfiles = buildUnifiedDailyWorkingProfiles({ workingLogs: effectiveLogs });
+    } catch (_) {
+      effectiveProfiles = [];
+    }
   }
 
   const parsed = parseTargetMonthFromQuery(queryText);
-  const audit = auditDailyWorkingMonthly(workingLogs, profiles, parsed || "ALL");
+  const audit = auditDailyWorkingMonthly(effectiveLogs, effectiveProfiles, parsed || "ALL");
 
   if (audit.isAllMonths) {
     let res = `📝 **Daily Working — Month-Wise Executive Summary (${audit.availableMonths.length} Months)**\n`;
@@ -4222,7 +4426,7 @@ export function getDailyWorkingMonthlyChatbotReport(workingLogs = [], profiles =
   const { spec, bucket, availableMonths, duplicateRows, shortfallDays, shortfallHours } = audit;
   if (bucket.totalEntries === 0) {
     const availList = availableMonths.map((m) => m.label).join(", ");
-    return `📝 **Daily Working Report — ${spec.label}**\n\n• ⚠️ **No daily working entries recorded for ${spec.label}.**\n• 📅 **Available Months in Sheet**: ${availList || "None"}`;
+    return `📝 **Daily Working Report — ${spec.label}**\n\n• ℹ️ **Status**: **0 daily working entries** recorded for **${spec.label}** in the live diary sheet.\n• 📅 **Available Months in Sheet**: ${availList || "None"}\n\n[DOWNLOAD_DAILY_WORKING_MONTHLY_EXCEL:${spec.key}]`;
   }
 
   let res = `📝 **Daily Working Monthly Report — ${spec.label}**\n`;

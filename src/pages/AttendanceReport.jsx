@@ -1,6 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import AttendanceChatbot from "../components/AttendanceChatbot";
 import {
   EMPLOYEE_MASTER_API,
   DEFAULT_SHIFT_POLICIES,
@@ -50,7 +49,16 @@ export default function AttendanceReport() {
   // Dropdown for download button
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [selectedEmployeeForChat, setSelectedEmployeeForChat] = useState(null);
+
+  const handleSelectEmployeeForChat = (empName) => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("openExecutiveChatbot", {
+          detail: { employee: empName },
+        })
+      );
+    }
+  };
 
   // Fetch Employee Master
   useEffect(() => {
@@ -825,7 +833,7 @@ export default function AttendanceReport() {
                     <td style={{ textAlign: "center" }}>{row.srNo}</td>
                     <td
                       className="emp-name-cell clickable"
-                      onClick={() => setSelectedEmployeeForChat(row.employeeName)}
+                      onClick={() => handleSelectEmployeeForChat(row.employeeName)}
                       title="Click to view individual attendance report in AI Chatbot"
                     >
                       <strong>{row.employeeName}</strong>
@@ -915,7 +923,7 @@ export default function AttendanceReport() {
                     <td style={{ textAlign: "center" }}>{idx + 1}</td>
                     <td
                       className="emp-name-cell clickable"
-                      onClick={() => setSelectedEmployeeForChat(row.employee)}
+                      onClick={() => handleSelectEmployeeForChat(row.employee)}
                       title="Click to view individual attendance report in AI Chatbot"
                     >
                       <strong>{row.employee}</strong>
@@ -1014,7 +1022,7 @@ export default function AttendanceReport() {
                     <td style={{ textAlign: "center" }}>{idx + 1}</td>
                     <td
                       className="emp-name-cell clickable"
-                      onClick={() => setSelectedEmployeeForChat(row.employee)}
+                      onClick={() => handleSelectEmployeeForChat(row.employee)}
                       title="Click to view individual attendance report in AI Chatbot"
                     >
                       <strong>{row.employee}</strong>
@@ -1079,16 +1087,6 @@ export default function AttendanceReport() {
           </table>
         )}
       </div>
-
-      {/* AI Attendance Chatbot (Aware of Daily, Weekly & Monthly) */}
-      <AttendanceChatbot
-        rows={rows}
-        weeklyData={weeklyData}
-        monthlyData={monthlyData}
-        activeTab={activeTab}
-        selectedEmployee={selectedEmployeeForChat}
-        onClearSelectedEmployee={() => setSelectedEmployeeForChat(null)}
-      />
     </div>
   );
 }

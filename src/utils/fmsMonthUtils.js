@@ -9,18 +9,18 @@ export const FMS_MONTH_NAMES = [
 export const FMS_MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const FMS_MONTH_ALIAS_MAP = {
-  jan: 1, january: 1,
-  feb: 2, february: 2,
-  mar: 3, march: 3,
-  apr: 4, april: 4,
+  jan: 1, january: 1, januauary: 1, janurary: 1, janauary: 1, jany: 1,
+  feb: 2, february: 2, febuary: 2, februrary: 2,
+  mar: 3, march: 3, maarch: 3,
+  apr: 4, april: 4, aprl: 4,
   may: 5,
   jun: 6, june: 6,
   jul: 7, july: 7,
-  aug: 8, august: 8,
-  sep: 9, sept: 9, september: 9,
-  oct: 10, october: 10,
-  nov: 11, november: 11,
-  dec: 12, december: 12,
+  aug: 8, august: 8, agust: 8, aguest: 8, augst: 8,
+  sep: 9, sept: 9, september: 9, setember: 9,
+  oct: 10, october: 10, octobar: 10,
+  nov: 11, november: 11, novmber: 11,
+  dec: 12, december: 12, dicember: 12,
 };
 
 const IST_OFFSET_MS = 330 * 60 * 1000;

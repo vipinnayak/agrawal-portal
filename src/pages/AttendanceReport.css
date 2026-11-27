@@ -608,25 +608,59 @@
 .table-container {
   background: #ffffff;
   border-radius: 18px;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 72vh;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
   border: 1px solid #e2e8f0;
+  position: relative;
+}
+
+/* Custom Table Scrollbar */
+.table-container::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.table-container::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 8px;
+}
+
+.table-container::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 8px;
+}
+
+.table-container::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   min-width: 980px;
 }
 
 thead {
   position: sticky;
   top: 0;
-  z-index: 10;
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+  z-index: 30;
+}
+
+thead tr {
+  position: sticky;
+  top: 0;
+  z-index: 30;
 }
 
 th {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #1e3a8a;
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
   color: #ffffff;
   padding: 14px 16px;
   text-align: left;
@@ -634,6 +668,16 @@ th {
   font-weight: 700;
   white-space: nowrap;
   letter-spacing: 0.2px;
+  border-bottom: 2px solid #1d4ed8;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
+}
+
+thead tr th:first-child {
+  border-top-left-radius: 16px;
+}
+
+thead tr th:last-child {
+  border-top-right-radius: 16px;
 }
 
 td {

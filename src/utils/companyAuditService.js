@@ -12,6 +12,32 @@ import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { parseTargetMonthFromQuery } from "./dailyWorkingService.js";
+
+// Helper to filter tasks by month
+export function filterTasksByMonthIfRequested(tasks = [], monthQuery = "") {
+  if (!monthQuery) return { filtered: tasks, monthSpec: null };
+  const spec = typeof monthQuery === "object" && monthQuery?.month ? monthQuery : parseTargetMonthFromQuery(monthQuery);
+  if (!spec || spec.isAllMonths) return { filtered: tasks, monthSpec: spec };
+
+  // First try exact month & year match
+  let filtered = (tasks || []).filter((t) => {
+    const d = t.actualDate || t.targetDate;
+    if (!d) return false;
+    return d.getMonth() + 1 === spec.month && d.getFullYear() === spec.year;
+  });
+
+  // Fallback: match month across any year if exact year had 0 tasks and year was not explicitly typed by user
+  if (filtered.length === 0 && !spec.hasExplicitYear) {
+    filtered = (tasks || []).filter((t) => {
+      const d = t.actualDate || t.targetDate;
+      if (!d) return false;
+      return d.getMonth() + 1 === spec.month;
+    });
+  }
+
+  return { filtered, monthSpec: spec };
+}
 
 // --- THE 16 COMPANY AUDIT ENDPOINTS ---
 export const COMPANY_AUDIT_ENDPOINTS = [
@@ -250,6 +276,8 @@ function normalizeCompanyTaskRecord(r, company, idx) {
   } else if (targetDate && !actualDate) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const overdue = Math.round((today.getTime() - targetDate.getTime()) / (1000 * 60 * 60 * 24));
+    diffDays = overdue > 0 ? overdue : 0;
     if (targetDate < today) {
       completionType = "PENDING_OVERDUE";
     } else {
@@ -411,21 +439,45 @@ export async function fetchAllCompanyAuditData(forceRefresh = false) {
 /**
  * 1. Work Completion ON Date Report
  */
-export function getWorkCompletionOnDateReport(data, companyQuery = null) {
+export function getWorkCompletionOnDateReport(data, companyQuery = null, monthQuery = null) {
   const { allTasks = [], companySummaries = [] } = data || {};
-  let tasks = allTasks.filter((t) => t.completionType === "ON_DATE");
+  let baseTasks = allTasks.filter((t) => t.completionType === "ON_DATE");
+
+  // Determine if query or companyQuery specifies a month
+  const rawQuery = `${companyQuery || ""} ${monthQuery || ""}`.trim();
+  const { filtered: monthTasks, monthSpec } = filterTasksByMonthIfRequested(baseTasks, rawQuery);
+  let tasks = monthTasks;
 
   if (companyQuery) {
     const q = companyQuery.toLowerCase().trim();
-    tasks = tasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+    const isComp = COMPANY_AUDIT_ENDPOINTS.some(
+      (c) => c.shortName.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+    );
+    if (isComp) {
+      tasks = tasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+    }
+  }
+
+  const monthLabel = monthSpec ? ` — ${monthSpec.label || monthSpec.monthName}` : "";
+
+  // If 0 tasks found for month
+  if (tasks.length === 0) {
+    let emptyRes = `🎯 **Work Completion ON Target Date Report${monthLabel}**\n\n`;
+    emptyRes += `• ℹ️ **Status**: **0 tasks** recorded as completed strictly on target date for **${monthSpec ? monthSpec.label : "the selected criteria"}**.\n`;
+    emptyRes += `• 📅 **Live Sheets**: Multi-company audit records are synced across ${companySummaries.filter((s) => s.status === "LIVE").length} live corporate groups.\n`;
+    emptyRes += `• 💡 **Tip**: You can review all-time completions or choose another month below.\n\n`;
+    emptyRes += `━━━━━━━━━━━━━━━━━━━━\n`;
+    emptyRes += `[ACTION_CHIPS:Completed on date report|🎯 All-Time On Date;Completed before target date report|⚡ Before Target Date;Completed after target date report|⚠️ After Target Date;Overall work completion analysis|📊 Full Overview]\n\n`;
+    emptyRes += `[DOWNLOAD_COMPANY_AUDIT_EXCEL:ON_DATE]\n[DOWNLOAD_COMPANY_AUDIT_PDF:ON_DATE]`;
+    return emptyRes;
   }
 
   const totalCompleted = allTasks.filter((t) => ["ON_DATE", "BEFORE_TARGET", "AFTER_TARGET"].includes(t.completionType)).length;
   const onDatePct = totalCompleted > 0 ? ((tasks.length / totalCompleted) * 100).toFixed(1) : "0";
 
-  let res = `🎯 **Work Completion ON Target Date Report**\n`;
+  let res = `🎯 **Work Completion ON Target Date Report${monthLabel}**\n`;
   res += `• 📅 **Audit Standard**: Tasks completed **strictly on the deadline date** (0 days delay / exact on-time execution).\n`;
-  res += `• 📊 **Total Completed On Target Date**: **${tasks.length} tasks** (${onDatePct}% of all completed audit work)\n`;
+  res += `• 📊 **Total Completed On Target Date**: **${tasks.length} tasks** (${onDatePct}% of completed audit work)\n`;
   res += `• 🏢 **Coverage**: Spans **${companySummaries.filter((s) => s.status === "LIVE").length} live corporate client sheets**\n\n`;
 
   // Company Tally
@@ -439,7 +491,7 @@ export function getWorkCompletionOnDateReport(data, companyQuery = null) {
     res += `🏢 **1. Company Breakdown (On-Date Completions)**:\n`;
     Array.from(compTally.entries())
       .sort((a, b) => b[1] - a[1])
-      .forEach(([comp, count], i) => {
+      .forEach(([comp, count]) => {
         res += `• **${comp}**: **${count} tasks** completed on target date\n`;
       });
     res += `\n`;
@@ -459,7 +511,7 @@ export function getWorkCompletionOnDateReport(data, companyQuery = null) {
     Array.from(personTally.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
-      .forEach(([person, count], i) => {
+      .forEach(([person, count]) => {
         res += `• **${person}**: **${count} tasks** on-time\n`;
       });
     res += `\n`;
@@ -489,13 +541,36 @@ export function getWorkCompletionOnDateReport(data, companyQuery = null) {
 /**
  * 2. Work Completion BEFORE Target Date Report
  */
-export function getWorkCompletionBeforeTargetDateReport(data, companyQuery = null) {
+export function getWorkCompletionBeforeTargetDateReport(data, companyQuery = null, monthQuery = null) {
   const { allTasks = [] } = data || {};
-  let tasks = allTasks.filter((t) => t.completionType === "BEFORE_TARGET");
+  let baseTasks = allTasks.filter((t) => t.completionType === "BEFORE_TARGET");
+
+  // Determine if query or companyQuery specifies a month
+  const rawQuery = `${companyQuery || ""} ${monthQuery || ""}`.trim();
+  const { filtered: monthTasks, monthSpec } = filterTasksByMonthIfRequested(baseTasks, rawQuery);
+  let tasks = monthTasks;
 
   if (companyQuery) {
     const q = companyQuery.toLowerCase().trim();
-    tasks = tasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+    const isComp = COMPANY_AUDIT_ENDPOINTS.some(
+      (c) => c.shortName.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+    );
+    if (isComp) {
+      tasks = tasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+    }
+  }
+
+  const monthLabel = monthSpec ? ` — ${monthSpec.label || monthSpec.monthName}` : "";
+
+  // If 0 tasks found for month
+  if (tasks.length === 0) {
+    let emptyRes = `⚡ **Work Completion BEFORE Target Date Report${monthLabel}**\n\n`;
+    emptyRes += `• ℹ️ **Status**: **0 tasks** recorded as completed before target date for **${monthSpec ? monthSpec.label : "the selected criteria"}**.\n`;
+    emptyRes += `• 💡 **Tip**: You can review all-time early completions or choose another month below.\n\n`;
+    emptyRes += `━━━━━━━━━━━━━━━━━━━━\n`;
+    emptyRes += `[ACTION_CHIPS:Completed before target date report|⚡ All-Time Early;Completed on date report|🎯 Completed On Date;Completed after target date report|⚠️ After Target Date;Overall work completion analysis|📊 Full Overview]\n\n`;
+    emptyRes += `[DOWNLOAD_COMPANY_AUDIT_EXCEL:BEFORE_TARGET]\n[DOWNLOAD_COMPANY_AUDIT_PDF:BEFORE_TARGET]`;
+    return emptyRes;
   }
 
   // Sort by days ahead of schedule descending
@@ -504,7 +579,7 @@ export function getWorkCompletionBeforeTargetDateReport(data, companyQuery = nul
   const totalCompleted = allTasks.filter((t) => ["ON_DATE", "BEFORE_TARGET", "AFTER_TARGET"].includes(t.completionType)).length;
   const beforePct = totalCompleted > 0 ? ((tasks.length / totalCompleted) * 100).toFixed(1) : "0";
 
-  let res = `⚡ **Work Completion BEFORE Target Date Report**\n`;
+  let res = `⚡ **Work Completion BEFORE Target Date Report${monthLabel}**\n`;
   res += `• 🏆 **Performance Category**: Tasks finished **ahead of schedule** (Actual completion date earlier than target date).\n`;
   res += `• 📊 **Total Completed Before Target**: **${tasks.length} tasks** (${beforePct}% of completed audit work)\n\n`;
 
@@ -568,13 +643,36 @@ export function getWorkCompletionBeforeTargetDateReport(data, companyQuery = nul
 /**
  * 3. Work Completion AFTER Target Date Report (Delayed / Overdue Completed)
  */
-export function getWorkCompletionAfterTargetDateReport(data, companyQuery = null) {
+export function getWorkCompletionAfterTargetDateReport(data, companyQuery = null, monthQuery = null) {
   const { allTasks = [] } = data || {};
-  let tasks = allTasks.filter((t) => t.completionType === "AFTER_TARGET");
+  let baseTasks = allTasks.filter((t) => t.completionType === "AFTER_TARGET");
+
+  // Determine if query or companyQuery specifies a month
+  const rawQuery = `${companyQuery || ""} ${monthQuery || ""}`.trim();
+  const { filtered: monthTasks, monthSpec } = filterTasksByMonthIfRequested(baseTasks, rawQuery);
+  let tasks = monthTasks;
 
   if (companyQuery) {
     const q = companyQuery.toLowerCase().trim();
-    tasks = tasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+    const isComp = COMPANY_AUDIT_ENDPOINTS.some(
+      (c) => c.shortName.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+    );
+    if (isComp) {
+      tasks = tasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+    }
+  }
+
+  const monthLabel = monthSpec ? ` — ${monthSpec.label || monthSpec.monthName}` : "";
+
+  // If 0 tasks found for month
+  if (tasks.length === 0) {
+    let emptyRes = `⚠️ **Work Completion AFTER Target Date Report${monthLabel}**\n\n`;
+    emptyRes += `• ℹ️ **Status**: **0 delayed tasks** recorded for **${monthSpec ? monthSpec.label : "the selected criteria"}**.\n`;
+    emptyRes += `• 💡 **Tip**: You can review all-time delayed tasks or choose another month below.\n\n`;
+    emptyRes += `━━━━━━━━━━━━━━━━━━━━\n`;
+    emptyRes += `[ACTION_CHIPS:Completed after target date report|⚠️ All-Time Delayed;Completed on date report|🎯 Completed On Date;Completed before target date report|⚡ Before Target Date;Overall work completion analysis|📊 Full Overview]\n\n`;
+    emptyRes += `[DOWNLOAD_COMPANY_AUDIT_EXCEL:AFTER_TARGET]\n[DOWNLOAD_COMPANY_AUDIT_PDF:AFTER_TARGET]`;
+    return emptyRes;
   }
 
   // Sort by delay days descending
@@ -583,7 +681,7 @@ export function getWorkCompletionAfterTargetDateReport(data, companyQuery = null
   const totalCompleted = allTasks.filter((t) => ["ON_DATE", "BEFORE_TARGET", "AFTER_TARGET"].includes(t.completionType)).length;
   const afterPct = totalCompleted > 0 ? ((tasks.length / totalCompleted) * 100).toFixed(1) : "0";
 
-  let res = `⚠️ **Work Completion AFTER Target Date Report**\n`;
+  let res = `⚠️ **Work Completion AFTER Target Date Report${monthLabel}**\n`;
   res += `• 🚨 **Audit Finding**: Tasks completed **after the committed target date** (Execution finished with delay).\n`;
   res += `• 📊 **Total Completed After Target**: **${tasks.length} tasks** (${afterPct}% of completed audit work)\n\n`;
 
@@ -645,27 +743,215 @@ export function getWorkCompletionAfterTargetDateReport(data, companyQuery = null
 }
 
 /**
+ * 3.5 Work Overdue / Target Date Crossed & Actual Date NOT Filled Report
+ * Analyzes tasks across the 16 corporate client groups by Company, Department, and Team Accountability.
+ */
+export function getOverdueTargetDateBlankActualReport(data, companyQuery = null, monthQuery = null) {
+  const { allTasks = [] } = data || {};
+  let baseTasks = allTasks.filter(
+    (t) => t.completionType === "PENDING_OVERDUE" || (t.targetDate && !t.actualDate && t.targetDate < new Date())
+  );
+
+  // Month filter if passed
+  const rawQuery = `${companyQuery || ""} ${monthQuery || ""}`.trim();
+  const { filtered: monthTasks, monthSpec } = filterTasksByMonthIfRequested(baseTasks, rawQuery);
+  let tasks = monthTasks;
+
+  // Company filter if passed
+  if (companyQuery) {
+    const q = companyQuery.toLowerCase().trim();
+    const isComp = COMPANY_AUDIT_ENDPOINTS.some(
+      (c) => c.shortName.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+    );
+    if (isComp) {
+      tasks = tasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+    }
+  }
+
+  const monthLabel = monthSpec ? ` — ${monthSpec.label || monthSpec.monthName}` : "";
+
+  // If 0 tasks found
+  if (tasks.length === 0) {
+    let emptyRes = `🚨 **PMS Audit: Target Date Crossed & Actual Date Blank Report${monthLabel}**\n\n`;
+    emptyRes += `• ✅ **Status**: **0 overdue blank tasks** found for **${monthSpec ? monthSpec.label : "the selected criteria"}**.\n`;
+    emptyRes += `• ℹ️ All tasks with passed target deadlines have their actual completion dates recorded across the 16 corporate client groups.\n\n`;
+    emptyRes += `━━━━━━━━━━━━━━━━━━━━\n`;
+    emptyRes += `[ACTION_CHIPS:Overall work completion analysis|📊 All Companies;Completed on date report|🎯 Completed On Date;Completed before target date report|⚡ Before Target Date;Completed after target date report|⚠️ After Target Date]\n\n`;
+    emptyRes += `[DOWNLOAD_COMPANY_AUDIT_EXCEL:PENDING_OVERDUE]\n[DOWNLOAD_COMPANY_AUDIT_PDF:PENDING_OVERDUE]`;
+    return emptyRes;
+  }
+
+  // Sort descending by delay / overdue days
+  tasks.sort((a, b) => (b.diffDays || 0) - (a.diffDays || 0));
+
+  // Compute Company -> Departments -> Incharge/Team
+  const compMap = new Map();
+  // Compute Department -> Companies -> Incharge/Team
+  const deptMap = new Map();
+  // Compute Team members / Incharges
+  const teamMap = new Map();
+
+  tasks.forEach((t) => {
+    // 1. Company map
+    if (!compMap.has(t.shortName)) {
+      compMap.set(t.shortName, { total: 0, departments: new Map(), maxDelay: 0 });
+    }
+    const cData = compMap.get(t.shortName);
+    cData.total += 1;
+    cData.maxDelay = Math.max(cData.maxDelay, t.diffDays || 0);
+    const deptName = t.department || "General";
+    if (!cData.departments.has(deptName)) {
+      cData.departments.set(deptName, { total: 0, incharges: new Set(), teamMembers: new Set(), tasks: [] });
+    }
+    const dSub = cData.departments.get(deptName);
+    dSub.total += 1;
+    if (t.personIncharge && t.personIncharge !== "-" && t.personIncharge !== "Unassigned") {
+      dSub.incharges.add(t.personIncharge);
+    }
+    if (t.toBeDoneBy && t.toBeDoneBy !== "-") {
+      dSub.teamMembers.add(t.toBeDoneBy);
+    }
+    dSub.tasks.push(t);
+
+    // 2. Department map
+    if (!deptMap.has(deptName)) {
+      deptMap.set(deptName, { total: 0, companies: new Set(), incharges: new Set(), teamMembers: new Set() });
+    }
+    const deptData = deptMap.get(deptName);
+    deptData.total += 1;
+    deptData.companies.add(t.shortName);
+    if (t.personIncharge && t.personIncharge !== "-" && t.personIncharge !== "Unassigned") {
+      deptData.incharges.add(t.personIncharge);
+    }
+    if (t.toBeDoneBy && t.toBeDoneBy !== "-") {
+      deptData.teamMembers.add(t.toBeDoneBy);
+    }
+
+    // 3. Team / Incharge map
+    const staffKey = (t.personIncharge && t.personIncharge !== "Unassigned") ? t.personIncharge : (t.toBeDoneBy || "Unassigned");
+    if (!teamMap.has(staffKey)) {
+      teamMap.set(staffKey, {
+        name: staffKey,
+        role: t.toBeDoneBy || "-",
+        total: 0,
+        companies: new Set(),
+        departments: new Set(),
+        maxDelay: 0,
+      });
+    }
+    const sData = teamMap.get(staffKey);
+    sData.total += 1;
+    sData.companies.add(t.shortName);
+    sData.departments.add(deptName);
+    sData.maxDelay = Math.max(sData.maxDelay, t.diffDays || 0);
+  });
+
+  const totalOverdue = tasks.length;
+  const avgDelay = Math.round(tasks.reduce((acc, cur) => acc + (cur.diffDays || 0), 0) / (totalOverdue || 1));
+  const maxDelay = tasks[0]?.diffDays || 0;
+
+  let res = `🚨 **PMS Audit: Target Date Crossed & Actual Date Blank Report${monthLabel}**\n`;
+  res += `• 🎯 **Audit Category**: Tasks where committed target deadline has **passed / crossed**, but actual completion date remains **blank / unfilled**.\n`;
+  res += `• 📊 **Total Overdue Blank Tasks**: **${totalOverdue} tasks** across **${compMap.size} corporate groups** and **${deptMap.size} departments**\n`;
+  res += `• ⏱️ **Average Delay**: **${avgDelay} days past target** (Longest overdue: **+${maxDelay} days**)\n`;
+  res += `• 👥 **Team Members Accountable**: **${teamMap.size} in-charge staff / doers**\n\n`;
+
+  // 1. Company & Department Breakdown
+  res += `━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `🏢 **1. Company & Department-Wise Overdue Breakdown (w.r.t Departments)**:\n`;
+  Array.from(compMap.entries())
+    .sort((a, b) => b[1].total - a[1].total)
+    .forEach(([compName, cData]) => {
+      res += `• 🏢 **${compName}** (**${cData.total} overdue tasks** | Max delay: +${cData.maxDelay}d):\n`;
+      Array.from(cData.departments.entries())
+        .sort((a, b) => b[1].total - a[1].total)
+        .forEach(([dName, dSub]) => {
+          const inchargesList = Array.from(dSub.incharges).join(", ") || "Unassigned";
+          const teamList = Array.from(dSub.teamMembers).filter((tm) => !dSub.incharges.has(tm)).join(", ");
+          res += `  - 🏛️ **${dName}**: **${dSub.total} tasks** | 👤 Incharge: **${inchargesList}**${teamList ? ` | 👥 Team: ${teamList}` : ""}\n`;
+        });
+      res += `\n`;
+    });
+
+  // 2. Department-Wise Consolidation Across All 16 Companies
+  res += `━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `🏛️ **2. Department Consolidation (Across All 16 Companies)**:\n`;
+  Array.from(deptMap.entries())
+    .sort((a, b) => b[1].total - a[1].total)
+    .forEach(([dName, dData]) => {
+      const compList = Array.from(dData.companies).slice(0, 5).join(", ");
+      const moreComp = dData.companies.size > 5 ? ` +${dData.companies.size - 5} more` : "";
+      const leadStaff = Array.from(dData.incharges).slice(0, 4).join(", ") || "Unassigned";
+      res += `• 🏛️ **${dName}**: **${dData.total} overdue tasks** across **${dData.companies.size} companies** (${compList}${moreComp})\n`;
+      res += `  - 👥 Team / Incharge: **${leadStaff}**\n`;
+    });
+  res += `\n`;
+
+  // 3. Team Accountability
+  res += `━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `👥 **3. Team Accountability (Who is in the Team with Overdue Tasks)**:\n`;
+  Array.from(teamMap.values())
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 10)
+    .forEach((s, idx) => {
+      const compList = Array.from(s.companies).slice(0, 3).join(", ");
+      const deptList = Array.from(s.departments).slice(0, 3).join(", ");
+      res += `  ${idx + 1}. 👤 **${s.name}** (${s.role}) — **${s.total} overdue tasks** (Max: **+${s.maxDelay} days**)\n`;
+      res += `     • 🏢 Companies: ${compList} | 🏛️ Depts: ${deptList}\n`;
+    });
+
+  if (teamMap.size > 10) {
+    res += `*(+${teamMap.size - 10} more team members detailed in Excel export)*\n`;
+  }
+  res += `\n`;
+
+  // 4. Critical Overdue Tasks Register
+  res += `━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `📋 **4. Critical Overdue Tasks (Target Date Crossed & Actual Blank)**:\n`;
+  tasks.slice(0, 10).forEach((t, i) => {
+    res += `  ${i + 1}. [${t.shortName}] **${t.particulars.slice(0, 80)}**\n`;
+    res += `     • 🏛️ Dept: **${t.department}** | 👤 Incharge: **${t.personIncharge}** | 👥 Team: **${t.toBeDoneBy}**\n`;
+    res += `     • 🎯 Target: **${formatDisplayDate(t.targetDate)}** | ⚠️ Actual: **BLANK / NOT FILLED** | 🚨 **+${t.diffDays || 0} days crossed**\n`;
+  });
+
+  if (tasks.length > 10) {
+    res += `\n*(+${tasks.length - 10} more tasks pending across client groups)*\n`;
+  }
+
+  res += `\n━━━━━━━━━━━━━━━━━━━━\n`;
+  res += `[ACTION_CHIPS:Completed on date report|🎯 Completed On Date;Completed before target date report|⚡ Before Target Date;Completed after target date report|⚠️ After Target Date;Overall work completion analysis|📊 Full Overview;Download overdue blank report|📥 Download Excel]\n\n`;
+  res += `[DOWNLOAD_COMPANY_AUDIT_EXCEL:PENDING_OVERDUE]\n[DOWNLOAD_COMPANY_AUDIT_PDF:PENDING_OVERDUE]`;
+
+  return res;
+}
+
+/**
  * 4. Overall Firm-Wide Work Completion Intelligence Overview
  */
-export function getCompanyAuditOverviewReport(data) {
+export function getCompanyAuditOverviewReport(data, monthQuery = null) {
   const { allTasks = [], companySummaries = [] } = data || {};
 
-  const totalTasks = allTasks.length;
-  const onDate = allTasks.filter((t) => t.completionType === "ON_DATE").length;
-  const beforeTarget = allTasks.filter((t) => t.completionType === "BEFORE_TARGET").length;
-  const afterTarget = allTasks.filter((t) => t.completionType === "AFTER_TARGET").length;
+  // Check if monthQuery is specified
+  const { filtered: scopeTasks, monthSpec } = filterTasksByMonthIfRequested(allTasks, monthQuery || "");
+  const tasksToAnalyze = monthSpec ? scopeTasks : allTasks;
+  const monthLabel = monthSpec ? ` — ${monthSpec.label || monthSpec.monthName}` : "";
+
+  const totalTasks = tasksToAnalyze.length;
+  const onDate = tasksToAnalyze.filter((t) => t.completionType === "ON_DATE").length;
+  const beforeTarget = tasksToAnalyze.filter((t) => t.completionType === "BEFORE_TARGET").length;
+  const afterTarget = tasksToAnalyze.filter((t) => t.completionType === "AFTER_TARGET").length;
   const totalCompleted = onDate + beforeTarget + afterTarget;
 
-  const pendingOverdue = allTasks.filter((t) => t.completionType === "PENDING_OVERDUE").length;
-  const pendingUpcoming = allTasks.filter((t) => t.completionType === "PENDING_UPCOMING").length;
-  const blankTarget = allTasks.filter((t) => t.completionType === "BLANK_TARGET").length;
+  const pendingOverdue = tasksToAnalyze.filter((t) => t.completionType === "PENDING_OVERDUE").length;
+  const pendingUpcoming = tasksToAnalyze.filter((t) => t.completionType === "PENDING_UPCOMING").length;
+  const blankTarget = tasksToAnalyze.filter((t) => t.completionType === "BLANK_TARGET").length;
 
   const liveCompanies = companySummaries.filter((s) => s.status === "LIVE");
   const errorCompanies = companySummaries.filter((s) => s.status !== "LIVE");
 
-  let res = `📊 **Agrawal Jain & Co. — Multi-Company Work Completion Intelligence**\n`;
+  let res = `📊 **Agrawal Jain & Co. — Multi-Company Work Completion Intelligence${monthLabel}**\n`;
   res += `• 🏢 **Total Companies Configured**: **${companySummaries.length || COMPANY_AUDIT_ENDPOINTS.length} Client Sheets** (${liveCompanies.length} Live, ${errorCompanies.length} Config/Auth Issue)\n`;
-  res += `• 📋 **Total Monitored Tasks**: **${totalTasks} audit tasks** across corporate groups\n\n`;
+  res += `• 📋 **Monitored Audit Tasks**: **${totalTasks} tasks** across corporate groups\n\n`;
 
   res += `━━━━━━━━━━━━━━━━━━━━\n`;
   res += `📈 **1. Executive Completion Scorecard**:\n`;
@@ -676,11 +962,35 @@ export function getCompanyAuditOverviewReport(data) {
   res += `• 🚨 **Missing Target Date**: **${blankTarget} tasks** (Target date field left blank)\n\n`;
 
   res += `━━━━━━━━━━━━━━━━━━━━\n`;
-  res += `🏢 **2. Company-Wise Performance Table**:\n`;
-  liveCompanies.forEach((c) => {
-    res += `• 🏢 **${c.shortName}** (*${c.total} tasks*):\n`;
-    res += `  - 🎯 On Date: **${c.onDateCount}** | ⚡ Before: **${c.beforeTargetCount}** | ⚠️ After: **${c.afterTargetCount}** | ⏳ Overdue Pending: **${c.pendingOverdueCount}** | 📝 Blank: **${c.blankTargetCount}**\n`;
+  res += `🏢 **2. Company-Wise Performance Breakdown**:\n`;
+
+  // Compute breakdown for scope
+  const compMap = new Map();
+  tasksToAnalyze.forEach((t) => {
+    if (!compMap.has(t.shortName)) {
+      compMap.set(t.shortName, { total: 0, onDate: 0, before: 0, after: 0, pending: 0, blank: 0 });
+    }
+    const c = compMap.get(t.shortName);
+    c.total += 1;
+    if (t.completionType === "ON_DATE") c.onDate += 1;
+    else if (t.completionType === "BEFORE_TARGET") c.before += 1;
+    else if (t.completionType === "AFTER_TARGET") c.after += 1;
+    else if (t.completionType === "PENDING_OVERDUE" || t.completionType === "PENDING_UPCOMING") c.pending += 1;
+    else if (t.completionType === "BLANK_TARGET") c.blank += 1;
   });
+
+  if (compMap.size > 0) {
+    Array.from(compMap.entries())
+      .sort((a, b) => b[1].total - a[1].total)
+      .forEach(([name, c]) => {
+        res += `• 🏢 **${name}** (*${c.total} tasks*): 🎯 On Date: **${c.onDate}** | ⚡ Early: **${c.before}** | ⚠️ Delayed: **${c.after}** | ⏳ Pending: **${c.pending}**\n`;
+      });
+  } else {
+    liveCompanies.forEach((c) => {
+      res += `• 🏢 **${c.shortName}** (*${c.total} tasks*):\n`;
+      res += `  - 🎯 On Date: **${c.onDateCount}** | ⚡ Before: **${c.beforeTargetCount}** | ⚠️ After: **${c.afterTargetCount}** | ⏳ Overdue: **${c.pendingOverdueCount}**\n`;
+    });
+  }
 
   if (errorCompanies.length > 0) {
     res += `\n⚠️ **Endpoints Requiring Attention** (${errorCompanies.length}):\n`;
@@ -699,9 +1009,9 @@ export function getCompanyAuditOverviewReport(data) {
 /**
  * 5. Specific Company Detailed Completion Report
  */
-export function getSingleCompanyCompletionReport(data, query) {
+export function getSingleCompanyCompletionReport(data, query, monthQuery = null) {
   const { allTasks = [], companySummaries = [] } = data || {};
-  const cleanQ = query.toLowerCase().trim();
+  const cleanQ = (query || "").toLowerCase().trim();
 
   const matchedSummaries = companySummaries.filter(
     (s) =>
@@ -731,7 +1041,15 @@ export function getSingleCompanyCompletionReport(data, query) {
     return res;
   }
 
-  const compTasks = allTasks.filter((t) => t.companyId === matchedSummary.company.id);
+  let compTasks = allTasks.filter((t) => t.companyId === matchedSummary.company.id);
+
+  // Filter company tasks by month if specified
+  const rawMonthQ = monthQuery || query || "";
+  const { filtered: monthTasks, monthSpec } = filterTasksByMonthIfRequested(compTasks, rawMonthQ);
+  if (monthSpec) {
+    compTasks = monthTasks;
+  }
+  const monthLabel = monthSpec ? ` — ${monthSpec.label || monthSpec.monthName}` : "";
 
   const onDate = compTasks.filter((t) => t.completionType === "ON_DATE");
   const beforeTarget = compTasks.filter((t) => t.completionType === "BEFORE_TARGET");
@@ -740,7 +1058,7 @@ export function getSingleCompanyCompletionReport(data, query) {
   const pendingUpcoming = compTasks.filter((t) => t.completionType === "PENDING_UPCOMING");
   const blankTarget = compTasks.filter((t) => t.completionType === "BLANK_TARGET");
 
-  let res = `🏢 **Work Completion Report: ${matchedSummary.shortName}**\n`;
+  let res = `🏢 **Work Completion Report: ${matchedSummary.shortName}${monthLabel}**\n`;
   res += `• 📂 **Spreadsheet**: *${matchedSummary.spreadsheetName}* | 📑 Sheet: *${matchedSummary.sheetName}*\n`;
   res += `• 📊 **Total Audit Tasks**: **${compTasks.length} tasks**\n`;
   res += `• 🎯 **Completed On Target Date**: **${onDate.length} tasks**\n`;
@@ -779,9 +1097,18 @@ export function getSingleCompanyCompletionReport(data, query) {
 /**
  * Multi-Tab Styled Excel Exporter
  */
-export async function exportCompanyCompletionToExcel(filterType = "ALL", companyIdOrQuery = null) {
+export async function exportCompanyCompletionToExcel(filterType = "ALL", companyIdOrQuery = null, monthSpec = null) {
   const data = await fetchAllCompanyAuditData();
   const { allTasks = [], companySummaries = [] } = data;
+
+  let cleanFilterType = filterType || "ALL";
+  let targetMonth = monthSpec;
+
+  if (typeof cleanFilterType === "string" && cleanFilterType.includes(":")) {
+    const parts = cleanFilterType.split(":");
+    cleanFilterType = parts[0];
+    targetMonth = targetMonth || parts[1];
+  }
 
   let tasksToExport = allTasks;
   if (companyIdOrQuery && companyIdOrQuery !== "ALL") {
@@ -790,16 +1117,34 @@ export async function exportCompanyCompletionToExcel(filterType = "ALL", company
       tasksToExport = allTasks.filter((t) => t.companyId === num);
     } else {
       const q = String(companyIdOrQuery).toLowerCase();
-      tasksToExport = allTasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+      const mSpec = parseTargetMonthFromQuery(q);
+      if (mSpec && !mSpec.isAllMonths) {
+        targetMonth = targetMonth || mSpec;
+      } else {
+        tasksToExport = allTasks.filter((t) => t.companyName.toLowerCase().includes(q) || t.shortName.toLowerCase().includes(q));
+      }
     }
   }
 
-  if (filterType === "ON_DATE") {
+  if (targetMonth) {
+    const { filtered } = filterTasksByMonthIfRequested(tasksToExport, targetMonth);
+    tasksToExport = filtered;
+  }
+
+  if (cleanFilterType === "ON_DATE") {
     tasksToExport = tasksToExport.filter((t) => t.completionType === "ON_DATE");
-  } else if (filterType === "BEFORE_TARGET") {
+  } else if (cleanFilterType === "BEFORE_TARGET") {
     tasksToExport = tasksToExport.filter((t) => t.completionType === "BEFORE_TARGET");
-  } else if (filterType === "AFTER_TARGET") {
+  } else if (cleanFilterType === "AFTER_TARGET") {
     tasksToExport = tasksToExport.filter((t) => t.completionType === "AFTER_TARGET");
+  } else if (
+    cleanFilterType === "PENDING_OVERDUE" ||
+    cleanFilterType === "OVERDUE_BLANK" ||
+    cleanFilterType === "TARGET_CROSSED_BLANK_ACTUAL"
+  ) {
+    tasksToExport = tasksToExport.filter(
+      (t) => t.completionType === "PENDING_OVERDUE" || (t.targetDate && !t.actualDate && t.targetDate < new Date())
+    );
   }
 
   const workbook = new ExcelJS.Workbook();
@@ -863,12 +1208,14 @@ export async function exportCompanyCompletionToExcel(filterType = "ALL", company
 
   // Tab 2: Detailed Task List
   const detailSheet = workbook.addWorksheet(
-    filterType === "ON_DATE"
+    cleanFilterType === "ON_DATE"
       ? "Completed On Date"
-      : filterType === "BEFORE_TARGET"
+      : cleanFilterType === "BEFORE_TARGET"
       ? "Completed Before Target"
-      : filterType === "AFTER_TARGET"
+      : cleanFilterType === "AFTER_TARGET"
       ? "Completed After Target"
+      : cleanFilterType === "PENDING_OVERDUE" || cleanFilterType === "OVERDUE_BLANK"
+      ? "Target Crossed Actual Blank"
       : "Audit Tasks Register",
     { views: [{ showGridLines: true }] }
   );
@@ -880,11 +1227,11 @@ export async function exportCompanyCompletionToExcel(filterType = "ALL", company
     { header: "Audit Particulars / Procedure", key: "particulars", width: 44 },
     { header: "Department", key: "department", width: 18 },
     { header: "Incharge Person", key: "personIncharge", width: 22 },
-    { header: "Role", key: "toBeDoneBy", width: 16 },
+    { header: "Team / To Be Done By", key: "toBeDoneBy", width: 20 },
     { header: "Target Date", key: "targetDate", width: 14 },
     { header: "Actual Date", key: "actualDate", width: 14 },
-    { header: "Variance (Days)", key: "diffDays", width: 16 },
-    { header: "Completion Status", key: "status", width: 20 },
+    { header: "Variance / Days Overdue", key: "diffDays", width: 22 },
+    { header: "Completion Status", key: "status", width: 22 },
   ];
 
   detailSheet.spliceRows(1, 0, [], []);
@@ -892,7 +1239,7 @@ export async function exportCompanyCompletionToExcel(filterType = "ALL", company
   const dBan1 = detailSheet.getCell("A1");
   dBan1.value = `AGRAWAL JAIN & CO. — WORK COMPLETION REGISTER (${filterType.replace(/_/g, " ")})`;
   dBan1.font = { bold: true, size: 14, color: { argb: "FFFFFF" }, name: "Segoe UI" };
-  dBan1.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "0F766E" } };
+  dBan1.fill = { type: "pattern", pattern: "solid", fgColor: { argb: cleanFilterType === "PENDING_OVERDUE" ? "B91C1C" : "0F766E" } };
   dBan1.alignment = { vertical: "middle", horizontal: "center" };
   detailSheet.getRow(1).height = 30;
 
@@ -900,7 +1247,7 @@ export async function exportCompanyCompletionToExcel(filterType = "ALL", company
   const dBan2 = detailSheet.getCell("A2");
   dBan2.value = `Total Records Exported: ${tasksToExport.length} | Generated: ${new Date().toLocaleString("en-IN")}`;
   dBan2.font = { size: 10, italic: true, color: { argb: "FFFFFF" }, name: "Segoe UI" };
-  dBan2.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "14B8A6" } };
+  dBan2.fill = { type: "pattern", pattern: "solid", fgColor: { argb: cleanFilterType === "PENDING_OVERDUE" ? "DC2626" : "14B8A6" } };
   dBan2.alignment = { vertical: "middle", horizontal: "center" };
   detailSheet.getRow(2).height = 20;
 
@@ -911,9 +1258,15 @@ export async function exportCompanyCompletionToExcel(filterType = "ALL", company
   tasksToExport.forEach((t, idx) => {
     let varianceLabel = "-";
     if (t.diffDays !== null) {
-      if (t.diffDays === 0) varianceLabel = "0 (Exact)";
-      else if (t.diffDays < 0) varianceLabel = `${Math.abs(t.diffDays)} days early`;
-      else varianceLabel = `+${t.diffDays} days delay`;
+      if (t.completionType === "PENDING_OVERDUE" || (!t.actualDate && t.targetDate)) {
+        varianceLabel = `+${t.diffDays} days OVERDUE (Crossed)`;
+      } else if (t.diffDays === 0) {
+        varianceLabel = "0 (Exact)";
+      } else if (t.diffDays < 0) {
+        varianceLabel = `${Math.abs(t.diffDays)} days early`;
+      } else {
+        varianceLabel = `+${t.diffDays} days delay`;
+      }
     }
 
     const row = detailSheet.addRow({
@@ -936,12 +1289,114 @@ export async function exportCompanyCompletionToExcel(filterType = "ALL", company
       row.getCell("status").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "E0E7FF" } };
     } else if (t.completionType === "AFTER_TARGET") {
       row.getCell("status").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FEE2E2" } };
+    } else if (t.completionType === "PENDING_OVERDUE") {
+      row.getCell("status").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FEE2E2" } };
     }
 
     if (idx % 2 === 1) {
       row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "F9FAFB" } };
     }
   });
+
+  // Tab 3 & 4 for PENDING_OVERDUE: Department Breakdown & Team Accountability
+  if (cleanFilterType === "PENDING_OVERDUE" || cleanFilterType === "OVERDUE_BLANK") {
+    // Tab 3: Department Breakdown
+    const deptSheet = workbook.addWorksheet("Department Breakdown", { views: [{ showGridLines: true }] });
+    deptSheet.columns = [
+      { header: "Sr.", key: "sr", width: 6 },
+      { header: "Department", key: "department", width: 24 },
+      { header: "Overdue Tasks Count", key: "total", width: 20 },
+      { header: "Companies Lagging", key: "companies", width: 35 },
+      { header: "Team In-Charge Staff", key: "incharges", width: 35 },
+    ];
+    deptSheet.spliceRows(1, 0, [], []);
+    deptSheet.mergeCells("A1:E1");
+    const depBan = deptSheet.getCell("A1");
+    depBan.value = "DEPARTMENT-WISE OVERDUE PMS TASKS (TARGET CROSSED & ACTUAL BLANK)";
+    depBan.font = { bold: true, size: 13, color: { argb: "FFFFFF" }, name: "Segoe UI" };
+    depBan.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "B91C1C" } };
+    depBan.alignment = { vertical: "middle", horizontal: "center" };
+    deptSheet.getRow(1).height = 28;
+
+    const deptHeader = deptSheet.getRow(3);
+    deptHeader.font = { bold: true, color: { argb: "FFFFFF" } };
+    deptHeader.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "1F2937" } };
+
+    const deptAgg = new Map();
+    tasksToExport.forEach((t) => {
+      const d = t.department || "General";
+      if (!deptAgg.has(d)) deptAgg.set(d, { total: 0, companies: new Set(), incharges: new Set() });
+      const item = deptAgg.get(d);
+      item.total += 1;
+      item.companies.add(t.shortName);
+      if (t.personIncharge && t.personIncharge !== "-" && t.personIncharge !== "Unassigned") {
+        item.incharges.add(t.personIncharge);
+      }
+    });
+
+    Array.from(deptAgg.entries())
+      .sort((a, b) => b[1].total - a[1].total)
+      .forEach(([dName, dData], idx) => {
+        const r = deptSheet.addRow({
+          sr: idx + 1,
+          department: dName,
+          total: dData.total,
+          companies: Array.from(dData.companies).join(", "),
+          incharges: Array.from(dData.incharges).join(", ") || "Unassigned",
+        });
+        if (idx % 2 === 1) r.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "F9FAFB" } };
+      });
+
+    // Tab 4: Team Accountability
+    const teamSheet = workbook.addWorksheet("Team Accountability", { views: [{ showGridLines: true }] });
+    teamSheet.columns = [
+      { header: "Sr.", key: "sr", width: 6 },
+      { header: "Staff Member (In-Charge)", key: "name", width: 25 },
+      { header: "Role / Assigned Team", key: "role", width: 22 },
+      { header: "Overdue Tasks Count", key: "total", width: 20 },
+      { header: "Max Delay (Days)", key: "maxDelay", width: 16 },
+      { header: "Companies", key: "companies", width: 30 },
+      { header: "Departments", key: "departments", width: 30 },
+    ];
+    teamSheet.spliceRows(1, 0, [], []);
+    teamSheet.mergeCells("A1:G1");
+    const tBan = teamSheet.getCell("A1");
+    tBan.value = "TEAM ACCOUNTABILITY: STAFF IN-CHARGE OF OVERDUE AUDIT TASKS";
+    tBan.font = { bold: true, size: 13, color: { argb: "FFFFFF" }, name: "Segoe UI" };
+    tBan.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "991B1B" } };
+    tBan.alignment = { vertical: "middle", horizontal: "center" };
+    teamSheet.getRow(1).height = 28;
+
+    const teamHeader = teamSheet.getRow(3);
+    teamHeader.font = { bold: true, color: { argb: "FFFFFF" } };
+    teamHeader.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "1F2937" } };
+
+    const teamAgg = new Map();
+    tasksToExport.forEach((t) => {
+      const p = t.personIncharge && t.personIncharge !== "-" && t.personIncharge !== "Unassigned" ? t.personIncharge : (t.toBeDoneBy || "Unassigned");
+      if (!teamAgg.has(p)) teamAgg.set(p, { total: 0, role: t.toBeDoneBy || "-", companies: new Set(), departments: new Set(), maxDelay: 0 });
+      const item = teamAgg.get(p);
+      item.total += 1;
+      item.companies.add(t.shortName);
+      item.departments.add(t.department || "General");
+      item.maxDelay = Math.max(item.maxDelay, t.diffDays || 0);
+    });
+
+    Array.from(teamAgg.entries())
+      .sort((a, b) => b[1].total - a[1].total)
+      .forEach(([pName, pData], idx) => {
+        const r = teamSheet.addRow({
+          sr: idx + 1,
+          name: pName,
+          role: pData.role,
+          total: pData.total,
+          maxDelay: `+${pData.maxDelay} days`,
+          companies: Array.from(pData.companies).join(", "),
+          departments: Array.from(pData.departments).join(", "),
+        });
+        if (idx % 2 === 1) r.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "F9FAFB" } };
+      });
+  }
 
   const buffer = await workbook.xlsx.writeBuffer();
   const filename = `AJC_Work_Completion_Report_${filterType}_${new Date().toISOString().slice(0, 10)}.xlsx`;
@@ -967,53 +1422,107 @@ export async function exportCompanyCompletionToPdf(filterType = "ALL", companyId
     }
   }
 
-  if (filterType === "ON_DATE") {
+  const cleanFilterType = String(filterType || "ALL").toUpperCase();
+  if (cleanFilterType === "ON_DATE") {
     tasksToExport = tasksToExport.filter((t) => t.completionType === "ON_DATE");
-  } else if (filterType === "BEFORE_TARGET") {
+  } else if (cleanFilterType === "BEFORE_TARGET") {
     tasksToExport = tasksToExport.filter((t) => t.completionType === "BEFORE_TARGET");
-  } else if (filterType === "AFTER_TARGET") {
+  } else if (cleanFilterType === "AFTER_TARGET") {
     tasksToExport = tasksToExport.filter((t) => t.completionType === "AFTER_TARGET");
+  } else if (
+    cleanFilterType === "PENDING_OVERDUE" ||
+    cleanFilterType === "OVERDUE_BLANK" ||
+    cleanFilterType === "TARGET_CROSSED_BLANK_ACTUAL"
+  ) {
+    tasksToExport = tasksToExport
+      .filter((t) => t.completionType === "PENDING_OVERDUE" || (t.targetDate && !t.actualDate && t.targetDate < new Date()))
+      .sort((a, b) => (b.diffDays || 0) - (a.diffDays || 0));
   }
+
+  const isOverdueBlank =
+    cleanFilterType === "PENDING_OVERDUE" ||
+    cleanFilterType === "OVERDUE_BLANK" ||
+    cleanFilterType === "TARGET_CROSSED_BLANK_ACTUAL";
 
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "A4" });
 
-  doc.setFillColor(30, 58, 138);
-  doc.rect(0, 0, doc.internal.pageSize.getWidth(), 50, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(14);
-  doc.setFont("helvetica", "bold");
-  doc.text("AGRAWAL JAIN & CO. — WORK COMPLETION REPORT", 40, 30);
+  if (isOverdueBlank) {
+    // High-urgency Dark Crimson banner for Overdue Blank tasks
+    doc.setFillColor(153, 27, 27);
+    doc.rect(0, 0, doc.internal.pageSize.getWidth(), 50, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(13);
+    doc.setFont("helvetica", "bold");
+    doc.text("AGRAWAL JAIN & CO. — OVERDUE AUDIT TASKS (TARGET CROSSED & ACTUAL DATE BLANK)", 30, 28);
 
-  doc.setFontSize(9);
-  doc.setFont("helvetica", "normal");
-  doc.text(`Category: ${filterType.replace(/_/g, " ")} | Total Records: ${tasksToExport.length} | Generated: ${new Date().toLocaleString("en-IN")}`, 40, 44);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Category: TARGET CROSSED & ACTUAL DATE NOT FILLED | Total Overdue Tasks: ${tasksToExport.length} | Generated: ${new Date().toLocaleString("en-IN")}`, 30, 42);
 
-  const tableHead = [["Sr.", "Company", "S.No", "Particulars", "Department", "Incharge", "Target", "Actual", "Variance", "Status"]];
-  const tableData = tasksToExport.slice(0, 300).map((t, idx) => [
-    idx + 1,
-    t.shortName,
-    t.sNo,
-    t.particulars.length > 50 ? `${t.particulars.slice(0, 48)}...` : t.particulars,
-    t.department,
-    t.personIncharge,
-    formatDisplayDate(t.targetDate),
-    formatDisplayDate(t.actualDate),
-    t.diffDays !== null ? (t.diffDays === 0 ? "On Date" : t.diffDays < 0 ? `${Math.abs(t.diffDays)}d Early` : `+${t.diffDays}d Late`) : "-",
-    t.completionType.replace(/_/g, " "),
-  ]);
+    const tableHead = [["Sr.", "Company", "Department", "Audit Particulars / Procedure", "Incharge Person", "Assigned Team / Doer", "Target Date", "Actual Date", "Days Overdue"]];
+    const tableData = tasksToExport.slice(0, 300).map((t, idx) => [
+      idx + 1,
+      t.shortName,
+      t.department || "General",
+      t.particulars.length > 44 ? `${t.particulars.slice(0, 42)}...` : t.particulars,
+      t.personIncharge && t.personIncharge !== "-" && t.personIncharge !== "Unassigned" ? t.personIncharge : "Unassigned",
+      t.toBeDoneBy || "-",
+      formatDisplayDate(t.targetDate),
+      "NOT FILLED (BLANK)",
+      t.diffDays !== null ? `+${t.diffDays} Days Overdue` : "Overdue",
+    ]);
 
-  autoTable(doc, {
-    startY: 60,
-    head: tableHead,
-    body: tableData,
-    theme: "striped",
-    headStyles: { fillColor: [15, 118, 110], textColor: 255, fontStyle: "bold", fontSize: 8 },
-    bodyStyles: { fontSize: 7, textColor: 30 },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
-    margin: { left: 30, right: 30 },
-  });
+    autoTable(doc, {
+      startY: 60,
+      head: tableHead,
+      body: tableData,
+      theme: "striped",
+      headStyles: { fillColor: [185, 28, 28], textColor: 255, fontStyle: "bold", fontSize: 8 },
+      bodyStyles: { fontSize: 7, textColor: 30 },
+      alternateRowStyles: { fillColor: [254, 242, 242] },
+      margin: { left: 25, right: 25 },
+    });
+  } else {
+    doc.setFillColor(30, 58, 138);
+    doc.rect(0, 0, doc.internal.pageSize.getWidth(), 50, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(14);
+    doc.setFont("helvetica", "bold");
+    doc.text("AGRAWAL JAIN & CO. — WORK COMPLETION REPORT", 40, 30);
 
-  const filename = `AJC_Work_Completion_Report_${filterType}_${new Date().toISOString().slice(0, 10)}.pdf`;
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Category: ${filterType.replace(/_/g, " ")} | Total Records: ${tasksToExport.length} | Generated: ${new Date().toLocaleString("en-IN")}`, 40, 44);
+
+    const tableHead = [["Sr.", "Company", "S.No", "Particulars", "Department", "Incharge", "Target", "Actual", "Variance", "Status"]];
+    const tableData = tasksToExport.slice(0, 300).map((t, idx) => [
+      idx + 1,
+      t.shortName,
+      t.sNo,
+      t.particulars.length > 50 ? `${t.particulars.slice(0, 48)}...` : t.particulars,
+      t.department,
+      t.personIncharge,
+      formatDisplayDate(t.targetDate),
+      formatDisplayDate(t.actualDate),
+      t.diffDays !== null ? (t.diffDays === 0 ? "On Date" : t.diffDays < 0 ? `${Math.abs(t.diffDays)}d Early` : `+${t.diffDays}d Late`) : "-",
+      t.completionType.replace(/_/g, " "),
+    ]);
+
+    autoTable(doc, {
+      startY: 60,
+      head: tableHead,
+      body: tableData,
+      theme: "striped",
+      headStyles: { fillColor: [15, 118, 110], textColor: 255, fontStyle: "bold", fontSize: 8 },
+      bodyStyles: { fontSize: 7, textColor: 30 },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      margin: { left: 30, right: 30 },
+    });
+  }
+
+  const filename = isOverdueBlank
+    ? `AJC_Target_Crossed_Actual_Blank_Report_${new Date().toISOString().slice(0, 10)}.pdf`
+    : `AJC_Work_Completion_Report_${filterType}_${new Date().toISOString().slice(0, 10)}.pdf`;
   doc.save(filename);
   return filename;
 }

@@ -394,7 +394,10 @@ export default function MDSIR() {
           <p style={styles.cardText}>Submit and review your executive schedule &amp; diary</p>
         </div>
 
-        <div style={styles.card}>
+        <div
+          style={styles.card}
+          onClick={() => navigate("/mis2delegation")}
+        >
           <h2 style={styles.cardTitle}>Delegation</h2>
           <p style={styles.cardText}>Manage delegated tasks and review deadlines</p>
         </div>

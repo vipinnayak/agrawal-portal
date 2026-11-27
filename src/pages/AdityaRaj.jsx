@@ -50,7 +50,10 @@ export default function AdityaRaj() {
           </p>
         </div>
 
-        <div style={styles.card}>
+        <div
+          style={styles.card}
+          onClick={() => navigate("/mis2delegation")}
+        >
           <h2 style={styles.cardTitle}>Delegation</h2>
           <p style={styles.cardText}>
             Manage delegated tasks

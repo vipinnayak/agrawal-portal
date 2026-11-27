@@ -109,8 +109,20 @@ export default function DailyWorkingChatbot({
   const [isLoading, setIsLoading] = useState(false);
 
   // Self-loading data state (if not provided via props)
-  const [profiles, setProfiles] = useState(initialProfiles || []);
-  const [workingLogs, setWorkingLogs] = useState(initialWorkingLogs || []);
+  const [profiles, setProfiles] = useState(() => {
+    if (initialProfiles && initialProfiles.length > 0) return initialProfiles;
+    if (typeof window !== "undefined" && window.__AJC_CACHED_PROFILES__?.length > 0) {
+      return window.__AJC_CACHED_PROFILES__;
+    }
+    return [];
+  });
+  const [workingLogs, setWorkingLogs] = useState(() => {
+    if (initialWorkingLogs && initialWorkingLogs.length > 0) return initialWorkingLogs;
+    if (typeof window !== "undefined" && window.__AJC_CACHED_DAILY_WORKING_LOGS__?.length > 0) {
+      return window.__AJC_CACHED_DAILY_WORKING_LOGS__;
+    }
+    return [];
+  });
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -138,12 +150,14 @@ export default function DailyWorkingChatbot({
   useEffect(() => {
     if (initialProfiles && initialProfiles.length > 0) {
       setProfiles(initialProfiles);
+      if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = initialProfiles;
     }
   }, [initialProfiles]);
 
   useEffect(() => {
     if (initialWorkingLogs && initialWorkingLogs.length > 0) {
       setWorkingLogs(initialWorkingLogs);
+      if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = initialWorkingLogs;
     }
   }, [initialWorkingLogs]);
 
@@ -152,12 +166,26 @@ export default function DailyWorkingChatbot({
     if (initialProfiles && initialProfiles.length > 0) return;
     setIsDataLoading(true);
     try {
-      const [wLogs, pLogs, eMaster, dData] = await Promise.all([
+      const results = await Promise.allSettled([
         fetchDailyWorkingLogs(),
         fetchCardPunchLogs(),
         fetchEmployeeMasterList(),
         fetchDropdownsData(),
       ]);
+
+      const wLogs =
+        results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : [];
+      const pLogs =
+        results[1].status === "fulfilled" && Array.isArray(results[1].value) ? results[1].value : [];
+      const eMaster =
+        results[2].status === "fulfilled" && Array.isArray(results[2].value) ? results[2].value : [];
+      const dData =
+        results[3].status === "fulfilled" && results[3].value ? results[3].value : { doers: [] };
+
+      if (wLogs.length > 0) {
+        setWorkingLogs(wLogs);
+        if (typeof window !== "undefined") window.__AJC_CACHED_DAILY_WORKING_LOGS__ = wLogs;
+      }
 
       const unified = buildUnifiedDailyWorkingProfiles({
         workingLogs: wLogs,
@@ -166,8 +194,10 @@ export default function DailyWorkingChatbot({
         dropdownDoers: dData?.doers || [],
       });
 
-      setWorkingLogs(wLogs);
-      setProfiles(unified);
+      if (unified.length > 0) {
+        setProfiles(unified);
+        if (typeof window !== "undefined") window.__AJC_CACHED_PROFILES__ = unified;
+      }
     } catch (err) {
       console.error("Error loading DailyWorkingChatbot data:", err);
     } finally {
@@ -834,8 +864,32 @@ export default function DailyWorkingChatbot({
 
   // 3. Helper: Staff Who Have Not Filled Daily Working > 2 Days
   const generateUnsubmittedMoreThanTwoDaysReport = (profileList = []) => {
-    if (!profileList || profileList.length === 0) {
-      return `⚠️ **Defaulters Audit Report (> 2 Days Not Filled)**:\n\nNo staff profile data is currently loaded to evaluate daily working submissions.`;
+    let effectiveList = profileList && profileList.length > 0 ? profileList : profiles;
+    if (!effectiveList || effectiveList.length === 0) {
+      if (typeof window !== "undefined" && window.__AJC_CACHED_PROFILES__?.length > 0) {
+        effectiveList = window.__AJC_CACHED_PROFILES__;
+      } else {
+        try {
+          const logs = workingLogs?.length > 0 ? workingLogs : (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : []);
+          effectiveList = buildUnifiedDailyWorkingProfiles({ workingLogs: logs || [] });
+          if (effectiveList && effectiveList.length > 0 && typeof window !== "undefined") {
+            window.__AJC_CACHED_PROFILES__ = effectiveList;
+          }
+        } catch {
+          effectiveList = [];
+        }
+      }
+    }
+    // Fallback if still empty: build from empty logs (guaranteed roster)
+    if (!effectiveList || effectiveList.length === 0) {
+      try {
+        effectiveList = buildUnifiedDailyWorkingProfiles({ workingLogs: [] });
+      } catch {
+        effectiveList = [];
+      }
+    }
+    if (!effectiveList || effectiveList.length === 0) {
+      return `⚠️ **Defaulters Audit Report (> 2 Days Not Filled)**:\n\nDaily working logs and profiles are still syncing from Google Sheet. Please wait a moment and try again.`;
     }
 
     const partnersDefaulters = [];
@@ -844,7 +898,7 @@ export default function DailyWorkingChatbot({
     const plantStaffDefaulters = [];
     const otherDefaulters = [];
 
-    profileList.forEach((p) => {
+    effectiveList.forEach((p) => {
       const missingCount = p.missingDates ? p.missingDates.length : 0;
       // Defaulter condition: not filled for more than 2 days
       const isDefaulter = missingCount > 2 || (missingCount === 0 && p.totalEntries === 0);
@@ -958,8 +1012,30 @@ export default function DailyWorkingChatbot({
   };
 
   const generateLessThanNineHoursReport = (logs = [], profileList = [], queryText = "") => {
+    let effectiveLogs =
+      logs && logs.length > 0
+        ? logs
+        : workingLogs?.length > 0
+        ? workingLogs
+        : (typeof window !== "undefined" ? window.__AJC_CACHED_DAILY_WORKING_LOGS__ : null) || [];
+
+    let effectiveProfiles =
+      profileList && profileList.length > 0
+        ? profileList
+        : profiles?.length > 0
+        ? profiles
+        : (typeof window !== "undefined" ? window.__AJC_CACHED_PROFILES__ : null) || [];
+
+    if (!effectiveProfiles || effectiveProfiles.length === 0) {
+      try {
+        effectiveProfiles = buildUnifiedDailyWorkingProfiles({ workingLogs: effectiveLogs || [] });
+      } catch (_) {
+        effectiveProfiles = [];
+      }
+    }
+
     const targetMonth = parseTargetMonthFromQuery(queryText);
-    const audit = auditEmployeesLessThanNineHours(logs, profileList, targetMonth ? targetMonth.key : "CURRENT");
+    const audit = auditEmployeesLessThanNineHours(effectiveLogs, effectiveProfiles, targetMonth ? targetMonth.key : "CURRENT");
     const monthLabel = targetMonth ? targetMonth.label : audit.activeMonthSpec.label;
     const isTargetMonthOnly = Boolean(targetMonth);
 

@@ -17,7 +17,7 @@ import "./EmployeeDailyWorking.css";
 
 const RESPONSE_API =
   DAILY_WORKING_API ||
-  "https://script.google.com/macros/s/AKfycbyVRDZmhX_nApCD5RPIlNNcP5xKRGQuJDQof0x2QvCxtUNeozMggmXAw-aX7fH-gjq1kQ/exec";
+  "https://script.google.com/macros/s/AKfycbxxpPkbUro0RnA8l9ISCOETI0PNaZaAF6EBeR3gOMDhEOP66z5ldfmXxv-yqVrdDDXf9w/exec";
 
 export default function EmployeeDailyWorking() {
   const { empName: paramEmpName } = useParams();

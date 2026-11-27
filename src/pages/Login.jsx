@@ -27,7 +27,6 @@ export default function Login() {
     "ADMIN(MD)": "admin123",
     "rajeshagrawal123@gmail.com": "md123",
     "harshmittal123@gmail.com": "harsh123",
-    "harshsharma123@gmail.com": "harsh123",
     "kanhakediaajc@gmail.com": "kanha123",
     "pankajagrawalajc@gmail.com": "pankaj123",
     "drishtichandnaniajc@gmail.com": "drishti123",
@@ -63,7 +62,6 @@ export default function Login() {
     "vikas123@gmail.com":"vikas123",
     "gauri123@gmail.com":"gauri123",
     "dayalu123@gmail.com":"dayalu123",
-    "nitish123@gmail.com":"nitish123",
     "jeetu123@gmail.com":"jeetu123",
     "aryamandhar123@gmail.com":"aryaman123",
     "vikassonwani123@gmail.com":"vikas123",
@@ -90,17 +88,31 @@ export default function Login() {
     "muktipathak123@gmail.com":"mukti123",
     "shushanttiwari123@gmail.com":"shushant123",
     "amitchandrakar123@gmail.com":"amit123", 
-    "ashugupta123@gmail.com":"ashu123",
     "manviroy123@gmail.com":"manvi123",
     "radhikasingh123@gmail.com":"radhika123",
     "khushalisahu123@gmail.com":"khushali123",
+    "lakhanlal123@gmail.com":"lakhan123",
+    "rahulsingh123@gmail.com":"rahul123",
+    "krishnakant123@gmail.com":"krishnakant123",
+    "mohitagrawal123@gmail.com":"mohit123",
+    "mokshjain123@gmail.com":"moksh123",
+    "nikitasahu123@gmail.com":"nikita123",
+    "abhisheksoni123@gmail.com":"abhishek123",
+    "punitchopra123@gmail.com":"punit123",
+    "tvijay123@gmail.com":"tvijay123",
 
   };
 
   const handleLogin = () => {
-    const emp = employee.trim();
+    const rawEmp = employee || "";
+    const emp = rawEmp.trim();
+    const empLower = emp.toLowerCase();
+    const rawPwd = password || "";
+    const pwd = rawPwd.trim();
 
-    if (users[emp] === password) {
+    const expectedPassword = users[emp] || users[empLower];
+
+    if (expectedPassword && (expectedPassword === rawPwd || expectedPassword === pwd)) {
       if (emp === "MIS(1)") {
         navigate("/mis1");
       } else if (emp === "MIS(2)") {
@@ -121,8 +133,6 @@ export default function Login() {
         navigate("/naresh-prajapati");
       } else if (emp === "harshmittal123@gmail.com") {
         navigate("/ca-harsh-mittal");
-      } else if (emp === "harshsharma123@gmail.com") {
-        navigate("/ca-harsh-sharma");
       }else if (emp === "kanhakediaajc@gmail.com") {
         navigate("/ca-kanha");
       }else if (emp === "pankajagrawalajc@gmail.com") {
@@ -195,8 +205,6 @@ export default function Login() {
         navigate("/dayalu");
       }else if (emp === "jeetu123@gmail.com") {
         navigate("/jeetu");
-      }else if (emp === "nitish123@gmail.com") {
-        navigate("/nitish");
       }else if (emp === "aryamandhar123@gmail.com") {
         navigate("/aryaman");
       }else if (emp === "vikassonwani123@gmail.com") {
@@ -251,14 +259,37 @@ export default function Login() {
         navigate("/bhuneshvar");
       }else if (emp === "amitchandrakar123@gmail.com") {
         navigate("/amit-chandrakar");
-      }else if (emp === "ashugupta123@gmail.com") {
-        navigate("/ashu-gupta");
       }else if (emp === "manviroy123@gmail.com") {
         navigate("/manvi-roy");
       }else if (emp === "radhikasingh123@gmail.com") {
         navigate("/radhika-singh");
       }else if (emp === "khushalisahu123@gmail.com") {
         navigate("/khushali-sahu");
+      }else if (empLower === "lakhanlal123@gmail.com" || empLower === "lakhanlal@gmail.com") {
+        navigate("/lakhan-lal");
+      }else if (empLower === "rahulsingh123@gmail.com") {
+        navigate("/rahul-singh-banjara");
+      }else if (empLower === "krishnakant@gmail.com" || empLower === "krishnakant123@gmail.com") {
+        navigate("/krishnakant-shriwas");
+      }else if (empLower === "mohitagrawal@gmail.com" || empLower === "mohitagrawal123@gmail.com") {
+        navigate("/mohit-agrawal");
+      }else if (empLower === "mokshjain123@gmail.com" || empLower === "mokshjain@gmail.com") {
+        navigate("/moksh-jain");
+      }else if (empLower === "nikitasahu123@gmail.com") {
+        navigate("/nikita-sahu");
+      }else if (empLower === "abhisheksoni123@gmail.com") {
+        navigate("/abhishek-soni");
+      }else if (empLower === "punitchopra123@gmail.com" || empLower === "punitchopra@gmail.com") {
+        navigate("/punit-chopra");
+      }else if (
+        empLower === "tvijayshankar123@gmail.com" ||
+        empLower === "tvijayshankar@gmail.com" ||
+        empLower === "vijayshankar123@gmail.com" ||
+        empLower === "vijayshankar@gmail.com" ||
+        empLower === "tvijay123@gmail.com" ||
+        empLower === "vijay123@gmail.com"
+      ) {
+        navigate("/tvijay-shankar");
       }
 
     } else {
