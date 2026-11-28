@@ -9,12 +9,59 @@ import React, {
 import "./AttendanceForm.css";
 
 // ==========================================
-// FIXED AJC OFFICE LOCATION
+// API URLS
+// ==========================================
+
+// NEW ATTENDANCE API
+const ATTENDANCE_API =
+  "https://script.google.com/macros/s/AKfycbzcp7A4I_d5VoqDykSERajEmwq5yYiMeVe3WlXmcGCc8EEdhR1u9gW-BMSWbaNxRLuJ/exec";
+
+// EXISTING EMPLOYEE DROPDOWN API
+const EMPLOYEE_API =
+  "https://script.google.com/macros/s/AKfycbx_prCPCYi3OfDUvXX5dbW319gAbqaK9NwVuGmjzk7E_1hu6pk4PZvBED0acUZ7NvvXOg/exec";
+
+// ==========================================
+// AJC OFFICE LOCATION
 // ==========================================
 
 const AJC_OFFICE = {
   latitude: 21.233827,
   longitude: 81.649594
+};
+
+// ==========================================
+// DATE AND TIME HELPERS
+// ==========================================
+
+const getCurrentTime = () => {
+  const now = new Date();
+
+  return (
+    String(now.getHours()).padStart(2, "0") +
+    ":" +
+    String(now.getMinutes()).padStart(2, "0")
+  );
+};
+
+const getCurrentDate = () => {
+  return new Date().toLocaleDateString("en-GB");
+};
+
+const getAttendanceType = () => {
+  return new Date().getHours() >= 16 ? "OUT" : "IN";
+};
+
+const addMinutes = (time, minutes) => {
+  const [hours, mins] = time.split(":").map(Number);
+
+  const total =
+    (hours * 60 + mins + minutes + 1440) % 1440;
+
+  return (
+    String(Math.floor(total / 60)).padStart(2, "0") +
+    ":" +
+    String(total % 60).padStart(2, "0")
+  );
 };
 
 // ==========================================
@@ -24,7 +71,7 @@ const AJC_OFFICE = {
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
   const R = 6371;
 
-  const toRad = (value) => value * Math.PI / 180;
+  const toRad = value => value * Math.PI / 180;
 
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
@@ -42,142 +89,21 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
 };
 
 // ==========================================
-// REVERSE GEOCODING
-// ==========================================
-
-const reverseGeocode = async (lat, lng, acc) => {
-
-  const distance = calculateDistance(
-    AJC_OFFICE.latitude,
-    AJC_OFFICE.longitude,
-    lat,
-    lng
-  );
-
-  try {
-
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en`
-    );
-
-    if (!response.ok) {
-      throw new Error("Address lookup failed");
-    }
-
-    const data = await response.json();
-
-    const addr = data.address || {};
-
-    const road =
-      addr.road ||
-      addr.street ||
-      addr.pedestrian ||
-      addr.residential ||
-      addr.footway ||
-      "Not Available";
-
-    const area =
-      addr.neighbourhood ||
-      addr.suburb ||
-      addr.residential ||
-      addr.quarter ||
-      addr.village ||
-      "Not Available";
-
-    const city =
-      addr.city ||
-      addr.town ||
-      addr.municipality ||
-      addr.village ||
-      addr.city_district ||
-      "Not Available";
-
-    const postcode =
-      addr.postcode || "Not Available";
-
-    const fullLocation = `
-CITY: ${city}
-PIN CODE: ${postcode}
-ROAD: ${road}
-AREA: ${area}
-
-DISTANCE FROM AJC OFFICE: ${distance.toFixed(2)} KM
-
-GPS ACCURACY: ±${acc} METRES
-    `.trim();
-
-    return {
-      city,
-      postcode,
-      road,
-      area,
-
-      address: [
-        road,
-        area,
-        city,
-        postcode
-      ].filter(Boolean).join(", "),
-
-      latitude: lat,
-      longitude: lng,
-
-      distanceFromAJC: distance.toFixed(2),
-
-      accuracy: acc,
-
-      mapLink: `https://www.google.com/maps?q=${lat},${lng}`,
-
-      fullLocation
-    };
-
-  } catch (error) {
-
-    console.error("Reverse Geocoding Error:", error);
-
-    return {
-      city: "Not Available",
-      postcode: "Not Available",
-      road: "Not Available",
-      area: "Not Available",
-
-      address: "Address Not Available",
-
-      latitude: lat,
-      longitude: lng,
-
-      distanceFromAJC: distance.toFixed(2),
-
-      accuracy: acc,
-
-      mapLink: `https://www.google.com/maps?q=${lat},${lng}`,
-
-      fullLocation: `
-CITY: Not Available
-PIN CODE: Not Available
-ROAD: Not Available
-AREA: Not Available
-
-DISTANCE FROM AJC OFFICE: ${distance.toFixed(2)} KM
-
-GPS ACCURACY: ±${acc} METRES
-      `.trim()
-    };
-
-  }
-};
-
-// ==========================================
 // MAIN COMPONENT
 // ==========================================
 
 function AttendanceForm() {
 
+  // ==========================================
+  // STATES
+  // ==========================================
+
   const [location, setLocation] = useState(
     "Fetching Location..."
   );
 
-  const [locationDetails, setLocationDetails] = useState(null);
+  const [locationDetails, setLocationDetails] =
+    useState(null);
 
   const [mapUrl, setMapUrl] = useState("");
 
@@ -189,7 +115,26 @@ function AttendanceForm() {
 
   const [loading, setLoading] = useState(false);
 
-  const [locationLoading, setLocationLoading] = useState(true);
+  const [locationLoading, setLocationLoading] =
+    useState(true);
+
+  const [currentTime, setCurrentTime] =
+    useState(getCurrentTime());
+
+  const [timeManuallyChanged, setTimeManuallyChanged] =
+    useState(false);
+
+  const [formData, setFormData] = useState({
+    date: getCurrentDate(),
+    employeeName: "",
+    time: getCurrentTime(),
+    attendanceType: getAttendanceType(),
+    clientPlace: ""
+  });
+
+  // ==========================================
+  // REFS
+  // ==========================================
 
   const watchIdRef = useRef(null);
 
@@ -200,79 +145,124 @@ function AttendanceForm() {
   const requestIdRef = useRef(0);
 
   // ==========================================
-  // ATTENDANCE TYPE
-  // ==========================================
-
-  const getAttendanceType = () => {
-    const hour = new Date().getHours();
-    return hour >= 16 ? "OUT" : "IN";
-  };
-
-  // ==========================================
-  // CURRENT TIME
-  // ==========================================
-
-  const getCurrentTime = () => {
-
-    const now = new Date();
-
-    const hours = String(
-      now.getHours()
-    ).padStart(2, "0");
-
-    const minutes = String(
-      now.getMinutes()
-    ).padStart(2, "0");
-
-    return `${hours}:${minutes}`;
-  };
-
-  const [currentTime, setCurrentTime] = useState(getCurrentTime());
-
-  const [formData, setFormData] = useState({
-    date: "",
-    employeeName: "",
-    time: "",
-    attendanceType: "IN",
-    clientPlace: ""
-  });
-
-  // ==========================================
-  // AUTO DATE AND TIME
+  // LIVE CLOCK AND AUTOMATIC TIME
   // ==========================================
 
   useEffect(() => {
 
-    const now = new Date();
+    const updateClock = () => {
 
-    const date = now.toLocaleDateString("en-GB");
+      const now = getCurrentTime();
 
-    const time = getCurrentTime();
+      setCurrentTime(now);
 
-    setCurrentTime(time);
+      // AUTOMATICALLY FILL CURRENT TIME
+      // UNLESS EMPLOYEE MANUALLY CHANGES IT
 
-    setFormData((prev) => ({
-      ...prev,
-      date,
-      time,
-      attendanceType: getAttendanceType()
-    }));
+      if (!timeManuallyChanged) {
 
-  }, []);
+        setFormData(prev => ({
+          ...prev,
+          time: now
+        }));
 
-  // ==========================================
-  // LIVE CLOCK
-  // ==========================================
+      }
 
-  useEffect(() => {
+    };
 
-    const timer = setInterval(() => {
-      setCurrentTime(getCurrentTime());
-    }, 1000);
+    updateClock();
+
+    const timer = setInterval(updateClock, 1000);
 
     return () => clearInterval(timer);
 
-  }, []);
+  }, [timeManuallyChanged]);
+
+  // ==========================================
+  // FRONTEND TIME VALIDATION
+  // FINAL VALIDATION IS DONE BY SERVER
+  // ==========================================
+
+  const getTimeValidation = (selectedTime) => {
+
+    if (!selectedTime) {
+      return { valid: false, message: "Please select an attendance time." };
+    }
+
+    const actualCurrentTime = getCurrentTime();
+    const [sh, sm] = selectedTime.split(":").map(Number);
+    const [ch, cm] = actualCurrentTime.split(":").map(Number);
+
+    const selectedMinutes = sh * 60 + sm;
+    const currentMinutes = ch * 60 + cm;
+
+    let difference = selectedMinutes - currentMinutes;
+
+    // Handle crossing midnight.
+    if (difference > 720) difference -= 1440;
+    if (difference < -720) difference += 1440;
+
+    if (formData.attendanceType === "IN") {
+      if (difference < -2) {
+        return {
+          valid: false,
+          message: "IN attendance rejected! You cannot select a time more than 2 minutes earlier than the current time. Please select the current time or a time within the last 2 minutes."
+        };
+      }
+
+      if (difference > 0) {
+        return {
+          valid: false,
+          message: "IN attendance cannot be marked using a future time. Please select the current time or a time within the last 2 minutes."
+        };
+      }
+
+      return { valid: true, message: "" };
+    }
+
+    if (difference < 0) {
+      return {
+        valid: false,
+        message: "OUT attendance cannot use an earlier time. Please select the current time or a time up to 2 minutes later."
+      };
+    }
+
+    if (difference > 2) {
+      return {
+        valid: false,
+        message: "OUT attendance rejected! You cannot select a time more than 2 minutes later than the current time."
+      };
+    }
+
+    return { valid: true, message: "" };
+
+  };
+
+  const timeValidation = getTimeValidation(formData.time);
+
+  // ==========================================
+  // TIME PICKER LIMITS
+  // ==========================================
+
+  const getMinimumTime = () => {
+
+    if (formData.attendanceType === "IN") {
+      return addMinutes(currentTime, -2);
+    }
+
+    return currentTime;
+
+  };
+
+  const getMaximumTime = () => {
+
+    if (formData.attendanceType === "IN") {
+      return currentTime;
+    }
+
+    return addMinutes(currentTime, 2);
+
+  };
 
   // ==========================================
   // FETCH EMPLOYEE NAMES
@@ -280,30 +270,202 @@ function AttendanceForm() {
 
   useEffect(() => {
 
-    fetch(
-      "https://script.google.com/macros/s/AKfycbx_prCPCYi3OfDUvXX5dbW319gAbqaK9NwVuGmjzk7E_1hu6pk4PZvBED0acUZ7NvvXOg/exec"
-    )
-      .then((res) => res.json())
+    fetch(EMPLOYEE_API)
 
-      .then((data) => {
+      .then(res => {
+
+        if (!res.ok) {
+          throw new Error("Employee API unavailable.");
+        }
+
+        return res.json();
+
+      })
+
+      .then(data => {
 
         if (Array.isArray(data)) {
 
           setEmployeeList(data);
 
-        } else if (data.employeeNames) {
+        } else if (Array.isArray(data.employeeNames)) {
 
           setEmployeeList(data.employeeNames);
+
+        } else {
+
+          console.error("Invalid employee list response:", data);
 
         }
 
       })
 
-      .catch((err) => {
-        console.log("Employee fetch error:", err);
+      .catch(err => {
+
+        console.error("Employee Fetch Error:", err);
+
       });
 
   }, []);
+
+  // ==========================================
+  // STOP GPS TRACKING
+  // ==========================================
+
+  const stopLocationTracking = useCallback(() => {
+
+    if (watchIdRef.current !== null) {
+
+      navigator.geolocation.clearWatch(
+        watchIdRef.current
+      );
+
+      watchIdRef.current = null;
+
+    }
+
+    if (timeoutIdRef.current !== null) {
+
+      clearTimeout(timeoutIdRef.current);
+
+      timeoutIdRef.current = null;
+
+    }
+
+  }, []);
+
+  // ==========================================
+  // REVERSE GEOCODING
+  // ==========================================
+
+  const reverseGeocode = async (lat, lng, acc) => {
+
+    const distance = calculateDistance(
+      AJC_OFFICE.latitude,
+      AJC_OFFICE.longitude,
+      lat,
+      lng
+    );
+
+    try {
+
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=en`
+      );
+
+      if (!response.ok) {
+        throw new Error("Address lookup failed");
+      }
+
+      const data = await response.json();
+
+      const addr = data.address || {};
+
+      const road =
+        addr.road ||
+        addr.street ||
+        addr.pedestrian ||
+        addr.residential ||
+        addr.footway ||
+        "Not Available";
+
+      const area =
+        addr.neighbourhood ||
+        addr.suburb ||
+        addr.residential ||
+        addr.quarter ||
+        addr.village ||
+        "Not Available";
+
+      const city =
+        addr.city ||
+        addr.town ||
+        addr.municipality ||
+        addr.village ||
+        addr.city_district ||
+        "Not Available";
+
+      const postcode =
+        addr.postcode || "Not Available";
+
+      const fullLocation = `
+CITY: ${city}
+PIN CODE: ${postcode}
+ROAD: ${road}
+AREA: ${area}
+
+DISTANCE FROM AJC OFFICE: ${distance.toFixed(2)} KM
+
+GPS ACCURACY: ±${acc} METRES
+      `.trim();
+
+      return {
+
+        city,
+        postcode,
+        road,
+        area,
+
+        address: [
+          road,
+          area,
+          city,
+          postcode
+        ].filter(Boolean).join(", "),
+
+        latitude: lat,
+        longitude: lng,
+
+        distanceFromAJC: distance.toFixed(2),
+
+        accuracy: acc,
+
+        mapLink:
+          `https://www.google.com/maps?q=${lat},${lng}`,
+
+        fullLocation
+
+      };
+
+    } catch (error) {
+
+      console.error("Reverse Geocoding Error:", error);
+
+      return {
+
+        city: "Not Available",
+        postcode: "Not Available",
+        road: "Not Available",
+        area: "Not Available",
+
+        address: "Address Not Available",
+
+        latitude: lat,
+        longitude: lng,
+
+        distanceFromAJC: distance.toFixed(2),
+
+        accuracy: acc,
+
+        mapLink:
+          `https://www.google.com/maps?q=${lat},${lng}`,
+
+        fullLocation: `
+CITY: Not Available
+PIN CODE: Not Available
+ROAD: Not Available
+AREA: Not Available
+
+DISTANCE FROM AJC OFFICE: ${distance.toFixed(2)} KM
+
+GPS ACCURACY: ±${acc} METRES
+        `.trim()
+
+      };
+
+    }
+
+  };
 
   // ==========================================
   // APPLY GPS POSITION
@@ -319,11 +481,7 @@ function AttendanceForm() {
 
     const acc = Math.round(position.coords.accuracy);
 
-    setCoords({
-      lat,
-      lng,
-      accuracy: acc
-    });
+    setCoords({ lat, lng });
 
     setAccuracy(acc);
 
@@ -333,13 +491,7 @@ function AttendanceForm() {
 
     setLocation("Getting actual address...");
 
-    const details = await reverseGeocode(
-      lat,
-      lng,
-      acc
-    );
-
-    // IGNORE OLD ADDRESS RESPONSES
+    const details = await reverseGeocode(lat, lng, acc);
 
     if (requestId !== requestIdRef.current) {
       return;
@@ -354,87 +506,59 @@ function AttendanceForm() {
   }, []);
 
   // ==========================================
-  // PRECISE LOCATION DETECTION
+  // FETCH PRECISE LOCATION
   // ==========================================
 
   const fetchPreciseLocation = useCallback(() => {
 
     if (!navigator.geolocation) {
 
-      setLocation(
-        "Geolocation is not supported by your browser"
-      );
+      setLocation("Geolocation not supported");
 
       setLocationLoading(false);
 
       return;
+
     }
 
     requestIdRef.current++;
 
-    if (watchIdRef.current !== null) {
-
-      navigator.geolocation.clearWatch(
-        watchIdRef.current
-      );
-
-      watchIdRef.current = null;
-    }
-
-    if (timeoutIdRef.current !== null) {
-
-      clearTimeout(timeoutIdRef.current);
-
-      timeoutIdRef.current = null;
-    }
+    stopLocationTracking();
 
     bestPositionRef.current = null;
 
     setCoords(null);
+
     setAccuracy(null);
+
     setLocationDetails(null);
+
     setMapUrl("");
 
     setLocationLoading(true);
 
     setLocation("Fetching Location...");
 
-    const onWatchSuccess = (position) => {
+    const onSuccess = (position) => {
 
-      const currentAcc = position.coords.accuracy;
-
-      // KEEP BEST ACCURACY POSITION
+      const currentAccuracy = position.coords.accuracy;
 
       if (
         !bestPositionRef.current ||
-        currentAcc < bestPositionRef.current.coords.accuracy
+        currentAccuracy < bestPositionRef.current.coords.accuracy
       ) {
 
         bestPositionRef.current = position;
 
       }
 
-      // STOP WHEN ACCURACY IS 15 METRES OR BETTER
+      // ACCEPT GOOD GPS ACCURACY
 
-      if (currentAcc <= 15) {
+      if (currentAccuracy <= 15) {
 
         bestPositionRef.current = position;
 
-        if (watchIdRef.current !== null) {
-
-          navigator.geolocation.clearWatch(
-            watchIdRef.current
-          );
-
-          watchIdRef.current = null;
-        }
-
-        if (timeoutIdRef.current !== null) {
-
-          clearTimeout(timeoutIdRef.current);
-
-          timeoutIdRef.current = null;
-        }
+        stopLocationTracking();
 
         applyPosition(position);
 
@@ -442,23 +566,15 @@ function AttendanceForm() {
 
     };
 
-    const onWatchError = (error) => {
+    const onError = (error) => {
 
-      console.warn("GPS Error:", error);
+      console.error("GPS Error:", error);
 
       if (!bestPositionRef.current) {
 
-        if (error.code === error.PERMISSION_DENIED) {
+        if (error.code === 1) {
 
           setLocation("Location Permission Denied");
-
-        } else if (error.code === error.POSITION_UNAVAILABLE) {
-
-          setLocation("Location Signal Unavailable");
-
-        } else if (error.code === error.TIMEOUT) {
-
-          setLocation("Location Request Timed Out");
 
         } else {
 
@@ -472,19 +588,17 @@ function AttendanceForm() {
 
     };
 
-    const options = {
-      enableHighAccuracy: true,
-      timeout: 15000,
-      maximumAge: 0
-    };
-
     try {
 
       watchIdRef.current =
         navigator.geolocation.watchPosition(
-          onWatchSuccess,
-          onWatchError,
-          options
+          onSuccess,
+          onError,
+          {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0
+          }
         );
 
     } catch (error) {
@@ -496,25 +610,20 @@ function AttendanceForm() {
       setLocationLoading(false);
 
       return;
+
     }
 
-    // STOP WATCHING AFTER 10 SECONDS
+    // AFTER 10 SECONDS USE BEST AVAILABLE GPS POSITION
 
     timeoutIdRef.current = setTimeout(() => {
 
-      if (watchIdRef.current !== null) {
+      const bestPosition = bestPositionRef.current;
 
-        navigator.geolocation.clearWatch(
-          watchIdRef.current
-        );
+      stopLocationTracking();
 
-        watchIdRef.current = null;
+      if (bestPosition) {
 
-      }
-
-      if (bestPositionRef.current) {
-
-        applyPosition(bestPositionRef.current);
+        applyPosition(bestPosition);
 
       } else {
 
@@ -526,44 +635,25 @@ function AttendanceForm() {
 
       }
 
-      timeoutIdRef.current = null;
-
     }, 10000);
 
-  }, [applyPosition]);
+  }, [applyPosition, stopLocationTracking]);
 
   // ==========================================
   // AUTOMATIC LOCATION ON PAGE LOAD
-  // ESLINT WARNING FIXED
   // ==========================================
 
   useEffect(() => {
 
     fetchPreciseLocation();
 
-    // SAVE REF VALUES IN LOCAL VARIABLES
-
-    const watchId = watchIdRef.current;
-
-    const timeoutId = timeoutIdRef.current;
-
     return () => {
 
-      if (watchId !== null) {
-
-        navigator.geolocation.clearWatch(watchId);
-
-      }
-
-      if (timeoutId !== null) {
-
-        clearTimeout(timeoutId);
-
-      }
+      stopLocationTracking();
 
     };
 
-  }, [fetchPreciseLocation]);
+  }, [fetchPreciseLocation, stopLocationTracking]);
 
   // ==========================================
   // HANDLE INPUT
@@ -573,9 +663,31 @@ function AttendanceForm() {
 
     const { name, value } = e.target;
 
-    setFormData((prev) => ({
+    if (name === "time") {
+
+      setTimeManuallyChanged(true);
+
+    }
+
+    setFormData(prev => ({
       ...prev,
       [name]: value
+    }));
+
+  };
+
+  // ==========================================
+  // CHANGE ATTENDANCE TYPE
+  // ==========================================
+
+  const changeAttendanceType = (type) => {
+
+    setTimeManuallyChanged(false);
+
+    setFormData(prev => ({
+      ...prev,
+      attendanceType: type,
+      time: getCurrentTime()
     }));
 
   };
@@ -588,37 +700,77 @@ function AttendanceForm() {
 
     e.preventDefault();
 
-    if (!coords || !locationDetails || locationLoading) {
+    if (loading) return;
+
+    // ======================================
+    // GET CURRENT TIME
+    // ======================================
+
+    const actualCurrentTime = getCurrentTime();
+
+    // ======================================
+    // FRONTEND TIME CHECK
+    // ======================================
+
+    const validation = getTimeValidation(formData.time);
+
+    if (!validation.valid) {
 
       alert(
-        "Please wait until your actual GPS location is detected."
+        "ATTENDANCE TIME REJECTED!\n\n" +
+        validation.message +
+        `\n\nSelected Time: ${formData.time}` +
+        `\nCurrent Device Time: ${actualCurrentTime}`
       );
 
+      setFormData(prev => ({
+        ...prev,
+        time: actualCurrentTime
+      }));
+
+      setTimeManuallyChanged(false);
+
       return;
+
     }
 
-    // PREVENT FUTURE TIME
+    // ======================================
+    // EMPLOYEE VALIDATION
+    // ======================================
 
-    if (formData.time > currentTime) {
+    if (!formData.employeeName) {
 
-      alert(
-        "Attendance time cannot be later than current time."
-      );
+      alert("Please select employee name.");
 
       return;
+
+    }
+
+    // ======================================
+    // LOCATION VALIDATION
+    // ======================================
+
+    if (!coords || !locationDetails || locationLoading) {
+
+      alert("Please wait until GPS location is detected.");
+
+      return;
+
     }
 
     setLoading(true);
+
+    // ======================================
+    // FINAL ATTENDANCE DATA
+    // ======================================
 
     const finalData = {
 
       ...formData,
 
-      // SHORT LOCATION TEXT
+      // LOCATION
 
       location,
-
-      // ADDRESS DETAILS
 
       address: locationDetails.address,
 
@@ -630,13 +782,13 @@ function AttendanceForm() {
 
       area: locationDetails.area,
 
-      // GPS COORDINATES FOR RECORD KEEPING
+      // GPS COORDINATES
 
       latitude: coords.lat,
 
       longitude: coords.lng,
 
-      // DISTANCE FROM AJC OFFICE
+      // AJC OFFICE DISTANCE
 
       distanceFromAJC:
         locationDetails.distanceFromAJC + " KM",
@@ -647,9 +799,7 @@ function AttendanceForm() {
 
       // GPS ACCURACY
 
-      accuracy: accuracy
-        ? `${accuracy}m`
-        : "",
+      accuracy: `${accuracy}m`,
 
       // GOOGLE MAP
 
@@ -661,40 +811,100 @@ function AttendanceForm() {
 
     try {
 
-      const response = await fetch(
+      // ======================================
+      // SUBMIT TO NEW GOOGLE APPS SCRIPT URL
+      // ======================================
 
-        "https://script.google.com/macros/s/AKfycbzyUfuwt9rjd7yAR4_2moI9dl0n13MOy08OAOq_Te_B7SMOxJx29mk_PXthY7vIXR56/exec",
+      const response = await fetch(ATTENDANCE_API, {
 
-        {
-          method: "POST",
-          body: JSON.stringify(finalData)
-        }
+        method: "POST",
 
-      );
+        body: JSON.stringify(finalData)
 
-      const result = await response.json();
+      });
 
-      console.log("Attendance Response:", result);
-
-      if (
-        result.success === false ||
-        result.status === "error"
-      ) {
+      if (!response.ok) {
 
         throw new Error(
-          result.message || "Attendance submission failed"
+          `Server connection failed: HTTP ${response.status}`
         );
 
       }
 
-      alert("Attendance Marked Successfully");
+      const result = await response.json();
+
+      console.log("AJC Attendance Response:", result);
+
+      // ======================================
+      // SERVER TIME REJECTION
+      // ======================================
+
+      if (
+        !result ||
+        result.success !== true ||
+        result.status !== "success"
+      ) {
+
+        const errorMessage =
+          result.message || "Attendance rejected by server.";
+
+        const serverTimeMessage =
+          result.serverTime
+            ? `\nServer Time: ${result.serverTime}`
+            : "";
+
+        const allowedMessage =
+          result.allowedFrom && result.allowedTo
+            ? `\nAllowed Time: ${result.allowedFrom} - ${result.allowedTo}`
+            : "";
+
+        alert(
+          errorMessage +
+          serverTimeMessage +
+          allowedMessage
+        );
+
+        // RESET TIME TO CURRENT DEVICE TIME
+
+        setFormData(prev => ({
+          ...prev,
+          time: getCurrentTime()
+        }));
+
+        setTimeManuallyChanged(false);
+
+        return;
+
+      }
+
+      // ======================================
+      // SUCCESS
+      // ======================================
+
+      alert(
+        "ATTENDANCE MARKED SUCCESSFULLY!\n\n" +
+        `Employee: ${result.employeeName || formData.employeeName}\n` +
+        `Type: ${result.attendanceType || formData.attendanceType}\n` +
+        `Selected Time: ${result.selectedTime || formData.time}\n` +
+        `Server Time: ${result.serverTime || "Verified"}`
+      );
+
+      // RESET FORM TIME
+
+      setTimeManuallyChanged(false);
+
+      setFormData(prev => ({
+        ...prev,
+        time: getCurrentTime()
+      }));
 
     } catch (error) {
 
-      console.log(error);
+      console.error("Attendance Submission Error:", error);
 
       alert(
-        "Error Submitting Attendance. Please try again."
+        "ATTENDANCE SUBMISSION FAILED!\n\n" +
+        (error.message || "Please check your internet connection and try again.")
       );
 
     } finally {
@@ -797,11 +1007,53 @@ function AttendanceForm() {
               type="time"
               name="time"
               value={formData.time}
-              min="00:00"
-              max={currentTime}
+              min={getMinimumTime()}
+              max={getMaximumTime()}
+              step="60"
               onChange={handleChange}
               required
             />
+
+            <small style={{
+              display: "block",
+              marginTop: "6px",
+              color: "#64748b"
+            }}>
+
+              Current Device Time: {currentTime}
+
+              <br />
+
+              {formData.attendanceType === "IN"
+                ? `IN Allowed: ${getMinimumTime()} to ${currentTime}`
+                : `OUT Allowed: ${currentTime} to ${getMaximumTime()}`}
+
+              <br />
+
+              <span>
+                Final time verification is performed by the AJC server.
+              </span>
+
+            </small>
+
+            {!timeValidation.valid && formData.time && (
+              <div
+                role="alert"
+                style={{
+                  marginTop: "10px",
+                  padding: "12px 14px",
+                  borderRadius: "10px",
+                  background: "#FEF2F2",
+                  border: "1px solid #FCA5A5",
+                  color: "#B91C1C",
+                  fontSize: "14px",
+                  lineHeight: 1.5,
+                  fontWeight: 600
+                }}
+              >
+                ⚠️ {timeValidation.message}
+              </div>
+            )}
 
           </div>
 
@@ -820,12 +1072,7 @@ function AttendanceForm() {
                     ? "active"
                     : ""
                 }
-                onClick={() =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    attendanceType: "IN"
-                  }))
-                }
+                onClick={() => changeAttendanceType("IN")}
               >
                 IN
               </button>
@@ -837,12 +1084,7 @@ function AttendanceForm() {
                     ? "active"
                     : ""
                 }
-                onClick={() =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    attendanceType: "OUT"
-                  }))
-                }
+                onClick={() => changeAttendanceType("OUT")}
               >
                 OUT
               </button>
@@ -870,7 +1112,9 @@ function AttendanceForm() {
               style={{
                 marginTop: "10px",
                 padding: "10px 16px",
-                cursor: locationLoading ? "not-allowed" : "pointer",
+                cursor: locationLoading
+                  ? "not-allowed"
+                  : "pointer",
                 borderRadius: "8px",
                 border: "none"
               }}
@@ -958,7 +1202,7 @@ function AttendanceForm() {
                 }}
                 allowFullScreen=""
                 loading="lazy"
-              ></iframe>
+              />
 
             )}
 
