@@ -311,8 +311,8 @@ export const INDIVIDUAL_EMPLOYEE_SHIFTS = {
     displayName: "Supriya Kurrey",
     key: "SPECIAL_SUPRIYA",
     categoryKey: "BACK_OFFICE",
-    label: "Back Office (Special Shift: 10:30 AM - 7:00 PM)",
-    shortLabel: "Special (10:30-7:00)",
+    label: "Back Office (Special Shift: 10:15 AM - 7:00 PM)",
+    shortLabel: "Special (10:15-7:00)",
     icon: "⭐",
     cutoff: "10:15",      // Official cut-off time (10:30 AM)
     grace: "10:20",       // Grace period until (10:35 AM)
