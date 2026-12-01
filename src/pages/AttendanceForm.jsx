@@ -14,7 +14,7 @@ import "./AttendanceForm.css";
 
 // NEW ATTENDANCE API
 const ATTENDANCE_API =
-  "https://script.google.com/macros/s/AKfycbzcp7A4I_d5VoqDykSERajEmwq5yYiMeVe3WlXmcGCc8EEdhR1u9gW-BMSWbaNxRLuJ/exec";
+  "https://script.google.com/macros/s/AKfycbzWBQFK9CVBGaQQd7meNRgkVMBX1O7hTj2dPGPEVqR78IPEPBLTxnWZPx8hxQkbwNss/exec";
 
 // EXISTING EMPLOYEE DROPDOWN API
 const EMPLOYEE_API =
