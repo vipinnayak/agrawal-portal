@@ -2629,6 +2629,7 @@ export const exportAiUsageReportToExcel = async (workingLogs = [], profiles = []
     { tool: "Microsoft Copilot", regex: /\b(copilot|github\s*copilot|ms\s*copilot)\b/i },
     { tool: "DeepSeek / Perplexity", regex: /\b(deepseek|perplexity)\b/i },
     { tool: "Prompting / LLM", regex: /\b(prompting|prompt\s*engineering|prompts?|llms?|large\s*language\s*model)\b/i },
+    { tool: "Automation", regex: /\b(automation|automated|automate|automating)\b/i },
     { tool: "Artificial Intelligence (General)", regex: /\b(artificial\s*intelligence|\bai\b|a\.i\.)\b/i },
   ];
 
@@ -2660,7 +2661,7 @@ export const exportAiUsageReportToExcel = async (workingLogs = [], profiles = []
   });
 
   detailSheet.addRow(["AGRAWAL JAIN & CO."]);
-  detailSheet.addRow(["EXECUTIVE AUDIT: USES OF AI & CLAUDE IN DAILY WORKING TASKS"]);
+  detailSheet.addRow(["EXECUTIVE AUDIT: USES OF AI, CLAUDE & AUTOMATION IN DAILY WORKING TASKS"]);
   detailSheet.addRow([`Report Date: ${todayStr} | Total AI Tasks Identified: ${matchedEntries.length}`]);
   detailSheet.addRow([]);
 
@@ -2759,7 +2760,7 @@ export const exportAiUsageReportToExcel = async (workingLogs = [], profiles = []
   const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  saveAs(blob, `AJC_AI_Claude_Usage_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  saveAs(blob, `AJC_AI_Claude_Automation_Usage_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
 };
 
 /**

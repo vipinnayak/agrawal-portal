@@ -2495,7 +2495,8 @@ export default function ExecutiveAIChatbot({
       (hasAiWord && hasAiContext) ||
       q.includes("artificial intelligence") ||
       q.includes("prompting") ||
-      /\b(llm|llms)\b/i.test(q)
+      /\b(llm|llms)\b/i.test(q) ||
+      /\b(automation|automated|automate|automating)\b/i.test(q)
     );
   };
 
@@ -2766,6 +2767,7 @@ export default function ExecutiveAIChatbot({
       { tool: "Microsoft Copilot", regex: /\b(copilot|github\s*copilot|ms\s*copilot)\b/i, icon: "🟧" },
       { tool: "DeepSeek / Perplexity", regex: /\b(deepseek|perplexity)\b/i, icon: "⚪" },
       { tool: "Prompting / LLM", regex: /\b(prompting|prompt\s*engineering|prompts?|llms?|large\s*language\s*model)\b/i, icon: "💡" },
+      { tool: "Automation", regex: /\b(automation|automated|automate|automating)\b/i, icon: "⚙️" },
       { tool: "Artificial Intelligence (General)", regex: /\b(artificial\s*intelligence|\bai\b|a\.i\.)\b/i, icon: "🤖" },
     ];
 
@@ -2793,17 +2795,17 @@ export default function ExecutiveAIChatbot({
       }
     });
 
-    let response = `🤖 **AJC Executive Audit: Uses of AI & Claude in Daily Working (${scopeLabel})**\n\n`;
+    let response = `🤖 **AJC Executive Audit: Uses of AI, Claude & Automation in Daily Working (${scopeLabel})**\n\n`;
     response += `• 📊 **Total Tasks Audited**: **${scopedLogs.length.toLocaleString()} Entries**\n`;
-    response += `• 🔍 **AI-Assisted Tasks Identified**: **${matchedEntries.length} Tasks**\n`;
+    response += `• 🔍 **AI & Automation Tasks Identified**: **${matchedEntries.length} Tasks**\n`;
 
     if (matchedEntries.length === 0) {
-      response += `• 👥 **Staff Mentioning AI**: **0 Staff Members**\n\n`;
+      response += `• 👥 **Staff Mentioning AI / Automation**: **0 Staff Members**\n\n`;
       response += `### 📋 Audit Findings\n`;
-      response += `No staff members have explicitly recorded **Claude, ChatGPT, Gemini, Copilot, or AI prompts** in their daily working task descriptions.\n\n`;
+      response += `No staff members have explicitly recorded **Claude, ChatGPT, Gemini, Copilot, Automation, or AI prompts** in their daily working task descriptions.\n\n`;
       response += `💡 **Recommendations for MD Sir**:\n`;
-      response += `• Staff may be using AI tools privately without documenting them in task descriptions.\n`;
-      response += `• If firm policy encourages AI adoption, advise staff to tag tasks with \`[AI Assisted - Claude]\`.\n\n`;
+      response += `• Staff may be using AI or automation tools privately without documenting them in task descriptions.\n`;
+      response += `• If firm policy encourages AI & automation adoption, advise staff to tag tasks with \`[AI Assisted - Claude]\` or \`[Automation]\`.\n\n`;
       response += `[DOWNLOAD_AI_REPORT_BUTTON]`;
       return response;
     }
@@ -2815,28 +2817,28 @@ export default function ExecutiveAIChatbot({
       doerCounts.set(m.doer, (doerCounts.get(m.doer) || 0) + 1);
     });
 
-    response += `• 👥 **Staff Members Leveraging AI**: **${doerCounts.size} Staff Members**\n`;
-    response += `• 🛠️ **Top AI Tools Detected**: ${Array.from(toolCounts.entries()).map(([t, c]) => `${t}: **${c}**`).join(" • ")}\n\n`;
+    response += `• 👥 **Staff Members Leveraging AI & Automation**: **${doerCounts.size} Staff Members**\n`;
+    response += `• 🛠️ **Top Tools Detected**: ${Array.from(toolCounts.entries()).map(([t, c]) => `${t}: **${c}**`).join(" • ")}\n\n`;
 
-    response += `### 👥 Staff Members Using AI / Claude\n`;
+    response += `### 👥 Staff Members Using AI / Claude / Automation\n`;
     Array.from(doerCounts.entries())
       .sort((a, b) => b[1] - a[1])
       .forEach(([name, count], idx) => {
-        response += `${idx + 1}. **${name}** — **${count} AI-related tasks logged**\n`;
+        response += `${idx + 1}. **${name}** — **${count} AI / Automation tasks logged**\n`;
       });
     response += `\n`;
 
-    response += `### 📝 Detailed AI / Claude Task Entries\n`;
+    response += `### 📝 Detailed AI, Claude & Automation Task Entries\n`;
     matchedEntries.slice(0, 8).forEach((m, idx) => {
       let highlighted = m.taskText;
-      highlighted = highlighted.replace(/(claude|chatgpt|gemini|copilot|prompt|openai|\bai\b)/gi, "**$1**");
+      highlighted = highlighted.replace(/(claude|chatgpt|gemini|copilot|prompt|openai|\bai\b|automation|automated|automate|automating)/gi, "**$1**");
       response += `${idx + 1}. ${m.icon} **${m.doer}** (${m.department}) — **${m.date}**\n`;
       response += `   • **Client**: ${m.company} | **Time**: ${m.timeGiven}\n`;
       response += `   • **Tool**: ${m.tool}\n`;
       response += `   • **Task Description**: ${highlighted}\n\n`;
     });
 
-    response += `📥 **Report Download**: Click below to download the AI & Claude Usage register in Excel:\n\n`;
+    response += `📥 **Report Download**: Click below to download the AI, Claude & Automation Usage register in Excel:\n\n`;
     response += `[DOWNLOAD_AI_REPORT_BUTTON]`;
     return response;
   };
@@ -5772,7 +5774,7 @@ ${HR_LABOUR_LAW_SYSTEM_PROMPT}`;
               onClick={handleDownloadAiUsageExcel}
               disabled={isExporting}
             >
-              🤖 Download AI & Claude Usage Register (.xlsx)
+              🤖 Download AI, Claude & Automation Register (.xlsx)
             </button>
           </div>
         )}

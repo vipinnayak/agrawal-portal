@@ -102,7 +102,7 @@ export default function DailyWorkingChatbot({
       id: 1,
       sender: "bot",
       time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      text: `👋 Greetings MD Sir & Team! I am your **AJC Daily Working AI Analyst**.\n\nI monitor and analyze all staff daily work submissions, monthly duplicacy audits, card punch correlations, missing dates backlogs, and client assignments.\n\nTry asking:\n- 🔍 *"Duplicacy of October month"* or *"Duplicacy in September"*\n- 📊 *"Monthly duplicacy overview"* (All months comparison)\n- 🤖 *"Uses of Ai or Claude in the task description of daily working"*\n- ⚠️ *"The seniors/articles/plant staff/partners who have not filled their daily working more than 2 days"*\n- 📥 *"Download daily working excel report"*`,
+      text: `👋 Greetings MD Sir & Team! I am your **AJC Daily Working AI Analyst**.\n\nI monitor and analyze all staff daily work submissions, monthly duplicacy audits, card punch correlations, missing dates backlogs, and client assignments.\n\nTry asking:\n- 🔍 *"Duplicacy of October month"* or *"Duplicacy in September"*\n- 📊 *"Monthly duplicacy overview"* (All months comparison)\n- 🤖 *"Uses of AI, Claude or Automation in the task description of daily working"*\n- ⚠️ *"The seniors/articles/plant staff/partners who have not filled their daily working more than 2 days"*\n- 📥 *"Download daily working excel report"*`,
     },
   ]);
   const [inputValue, setInputValue] = useState("");
@@ -544,7 +544,8 @@ export default function DailyWorkingChatbot({
       (hasAiWord && hasAiContext) ||
       q.includes("artificial intelligence") ||
       q.includes("prompting") ||
-      /\b(llm|llms)\b/i.test(q)
+      /\b(llm|llms)\b/i.test(q) ||
+      /\b(automation|automated|automate|automating)\b/i.test(q)
     );
   };
 
@@ -773,6 +774,7 @@ export default function DailyWorkingChatbot({
       { tool: "Microsoft Copilot", regex: /\b(copilot|github\s*copilot|ms\s*copilot)\b/i, icon: "🟧" },
       { tool: "DeepSeek / Perplexity", regex: /\b(deepseek|perplexity)\b/i, icon: "⚪" },
       { tool: "Prompting / LLM", regex: /\b(prompting|prompt\s*engineering|prompts?|llms?|large\s*language\s*model)\b/i, icon: "💡" },
+      { tool: "Automation", regex: /\b(automation|automated|automate|automating)\b/i, icon: "⚙️" },
       { tool: "Artificial Intelligence (General)", regex: /\b(artificial\s*intelligence|\bai\b|a\.i\.)\b/i, icon: "🤖" },
     ];
 
@@ -800,20 +802,20 @@ export default function DailyWorkingChatbot({
       }
     });
 
-    let response = `🤖 **AJC Executive Audit: Uses of AI & Claude in Daily Working**\n\n`;
+    let response = `🤖 **AJC Executive Audit: Uses of AI, Claude & Automation in Daily Working**\n\n`;
     response += `• 📊 **Total Tasks Audited**: **${logs.length.toLocaleString()} Entries**\n`;
-    response += `• 🔍 **AI-Assisted Tasks Identified**: **${matchedEntries.length} Tasks**\n`;
+    response += `• 🔍 **AI & Automation Tasks Identified**: **${matchedEntries.length} Tasks**\n`;
 
     if (matchedEntries.length === 0) {
-      response += `• 👥 **Staff Mentioning AI**: **0 Staff Members**\n\n`;
+      response += `• 👥 **Staff Mentioning AI / Automation**: **0 Staff Members**\n\n`;
       response += `### 📋 Audit Findings\n`;
-      response += `No staff members have explicitly recorded **Claude, ChatGPT, Gemini, Copilot, or AI prompts** in their daily working task descriptions.\n\n`;
+      response += `No staff members have explicitly recorded **Claude, ChatGPT, Gemini, Copilot, Automation, or AI prompts** in their daily working task descriptions.\n\n`;
       response += `**Possible Reasons & Assessment**:\n`;
       response += `1. **Traditional Accounting Procedures**: Tasks logged relate strictly to manual audit procedures, physical verification, tally vouching, and ITR portal filings.\n`;
-      response += `2. **Undeclared AI Usage**: Staff may be using AI tools (such as Claude for draft responses or research) privately without documenting it as a separate task item in their daily diary.\n`;
+      response += `2. **Undeclared AI / Automation Usage**: Staff may be using AI or automation tools privately without documenting it as a separate task item in their daily diary.\n`;
       response += `3. **Portal Policy Compliance**: Staff are adhering to firm standards of logging professional accounting deliverables rather than software tool names.\n\n`;
       response += `💡 **Executive Recommendations for MD Sir**:\n`;
-      response += `• If firm policy encourages AI adoption (e.g. using Claude for Income Tax scrutiny notice replies or GST appeals drafting), advise seniors to tag tasks with \`[AI Assisted - Claude]\`.\n`;
+      response += `• If firm policy encourages AI adoption (e.g. using Claude for Income Tax scrutiny notice replies or GST appeals drafting), advise seniors to tag tasks with \`[AI Assisted - Claude]\` or \`[Automation]\`.\n`;
       response += `• Reinforce AJC Data Security Policy: Ensure no client-sensitive data (PAN, Bank A/c numbers, confidential financials) is uploaded into public consumer AI models without sanitization.\n\n`;
       response += `[DOWNLOAD_AI_REPORT_BUTTON]`;
       return response;
@@ -826,23 +828,23 @@ export default function DailyWorkingChatbot({
       doerCounts.set(m.doer, (doerCounts.get(m.doer) || 0) + 1);
     });
 
-    response += `• 👥 **Staff Members Leveraging AI**: **${doerCounts.size} Staff Members**\n`;
-    response += `• 🛠️ **Top AI Tools Detected**: ${Array.from(toolCounts.entries()).map(([t, c]) => `${t}: **${c}**`).join(" • ")}\n\n`;
+    response += `• 👥 **Staff Members Leveraging AI & Automation**: **${doerCounts.size} Staff Members**\n`;
+    response += `• 🛠️ **Top Tools Detected**: ${Array.from(toolCounts.entries()).map(([t, c]) => `${t}: **${c}**`).join(" • ")}\n\n`;
 
     // Staff breakdown
-    response += `### 👥 Staff Members Using AI / Claude\n`;
+    response += `### 👥 Staff Members Using AI / Claude / Automation\n`;
     Array.from(doerCounts.entries())
       .sort((a, b) => b[1] - a[1])
       .forEach(([name, count], idx) => {
-        response += `${idx + 1}. **${name}** — **${count} AI-related tasks logged**\n`;
+        response += `${idx + 1}. **${name}** — **${count} AI / Automation tasks logged**\n`;
       });
     response += `\n`;
 
     // Detailed Log Entries
-    response += `### 📝 Detailed AI / Claude Task Entries\n`;
+    response += `### 📝 Detailed AI, Claude & Automation Task Entries\n`;
     matchedEntries.slice(0, 10).forEach((m, idx) => {
       let highlighted = m.taskText;
-      highlighted = highlighted.replace(/(claude|chatgpt|gemini|copilot|prompt|openai|\bai\b)/gi, "**$1**");
+      highlighted = highlighted.replace(/(claude|chatgpt|gemini|copilot|prompt|openai|\bai\b|automation|automated|automate|automating)/gi, "**$1**");
       response += `${idx + 1}. ${m.icon} **${m.doer}** (${m.department}) — **${m.date}**\n`;
       response += `   • **Client**: ${m.company} | **Time**: ${m.timeGiven}\n`;
       response += `   • **Tool**: ${m.tool}\n`;
@@ -850,13 +852,13 @@ export default function DailyWorkingChatbot({
     });
 
     if (matchedEntries.length > 10) {
-      response += `*...plus ${matchedEntries.length - 10} additional AI-related task entries.*\n\n`;
+      response += `*...plus ${matchedEntries.length - 10} additional AI / Automation task entries.*\n\n`;
     }
 
     response += `💡 **Firm Policy Recommendations**:\n`;
-    response += `• **Productivity Encouragement**: Claude is exceptionally capable for summarizing lengthy assessment orders, drafting ITAT citations, and writing tax case memos.\n`;
+    response += `• **Productivity Encouragement**: Claude and workflow automation are exceptionally capable for accelerating audit workflows, summarizing lengthy orders, and repetitive calculations.\n`;
     response += `• **Verification Standard**: Always require senior CA review on any AI-generated legal submissions to verify citation accuracy and avoid hallucinated case laws.\n\n`;
-    response += `📥 **Report Download**: Click below to download the AI & Claude Usage register:\n\n`;
+    response += `📥 **Report Download**: Click below to download the AI, Claude & Automation Usage register:\n\n`;
     response += `[DOWNLOAD_AI_REPORT_BUTTON]`;
 
     return response;
@@ -2552,11 +2554,11 @@ export default function DailyWorkingChatbot({
               📊 All Months Duplicacy
             </button>
             <button
-              onClick={() => handleSend("Uses of Ai or Claude in the task description of daily working")}
+              onClick={() => handleSend("Uses of AI, Claude or Automation in the task description of daily working")}
               className="dw-chip-btn purple"
               style={{ fontWeight: "700" }}
             >
-              🤖 AI &amp; Claude in Tasks
+              🤖 AI, Claude &amp; Automation
             </button>
             <button
               onClick={() => handleSend("The seniors/articles/plant staff/partners who have not filled their daily working more than 2 days")}

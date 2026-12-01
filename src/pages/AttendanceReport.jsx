@@ -8,7 +8,6 @@ import {
 } from "../utils/attendanceConfig";
 import {
   fetchMonthlyAttendance,
-  MONTHLY_GOOGLE_SHEET_URL,
   getMonthlyWebAppUrl,
   setMonthlyWebAppUrl,
 } from "../utils/monthlyAttendanceService";
@@ -26,7 +25,6 @@ const DAILY_API =
   "https://script.google.com/macros/s/AKfycbxp_-pPEH7FwJJu0o9AQHtklmRDfAqJ0SR-gqtJ5LPVsTDovyDtNnIwl1_p57yRSFSPyw/exec";
 
 export default function AttendanceReport() {
-  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("daily"); // "daily" | "weekly" | "monthly"
   const [rows, setRows] = useState([]);
   const [isLoadingDaily, setIsLoadingDaily] = useState(true);
@@ -411,27 +409,6 @@ export default function AttendanceReport() {
 
         {/* Header Action Buttons */}
         <div className="header-actions">
-          <button
-            className="daily-working-link-btn"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "10px 18px",
-              borderRadius: "12px",
-              background: "linear-gradient(135deg, #059669 0%, #047857 100%)",
-              color: "#ffffff",
-              border: "none",
-              fontWeight: 700,
-              fontSize: "14px",
-              cursor: "pointer",
-              boxShadow: "0 4px 12px rgba(5, 150, 105, 0.3)",
-            }}
-            onClick={() => navigate("/daily-working")}
-          >
-            <span>💼</span> Daily Working Dashboard
-          </button>
-
           <div className="download-dropdown-wrapper">
             <button
               className="download-btn"
@@ -483,15 +460,7 @@ export default function AttendanceReport() {
                   : "Google Sheet Backend (Monthly & Weekly Mode)"}
               </strong>
               <p>
-                Source:{" "}
-                <a
-                  href={MONTHLY_GOOGLE_SHEET_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="sheet-link"
-                >
-                  Sheet ID: <code>16L5BoFAveSFJvwpgRnvYn8RH9CfLYQq_0sVeWIcNcyk</code> ↗
-                </a>
+                Source: Sheet ID: <code>16L5BoFAveSFJvwpgRnvYn8RH9CfLYQq_0sVeWIcNcyk</code>
                 {customWebAppUrl ? (
                   <span>
                     {" "}• Apps Script: <code>{customWebAppUrl.length > 40 ? customWebAppUrl.substring(0, 40) + "..." : customWebAppUrl}</code>
