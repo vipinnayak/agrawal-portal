@@ -94,6 +94,10 @@ import AbhishekSoni from "./pages/AbhishekSoni";
 import DaAbhishekSoni from "./pages/DaAbhishekSoni";
 import PunitChopra from "./pages/PunitChopra";
 import DaPunitChopra from "./pages/DaPunitChopra";
+import AashaySinha from "./pages/AashaySinha";
+import DaAashaySinha from "./pages/DaAashaySinha";
+import VanshAgrawal from "./pages/VanshAgrawal";
+import DaVanshAgrawal from "./pages/DaVanshAgrawal";
 import TVijayShankar from "./pages/TVijayShankar";
 import DaTVijayShankar from "./pages/DaTVijayShankar";
 import DailyAttendanceHarshMittal from "./pages/DailyAttedanceHarshMittal";
@@ -316,6 +320,12 @@ const ARTICLE_DAILY_WORKING_ONLY_CHATBOT_PATHS = [
   "/dapunitchopra",
   "/dapunit",
   "/da-punit-chopra",
+  "/aashay-sinha",
+  "/aashaysinha",
+  "/aashay",
+  "/daaashaysinha",
+  "/daaashay",
+  "/da-aashay-sinha",
   "/tvijay-shankar",
   "/tvijayshankar",
   "/vijay-shankar",
@@ -1000,6 +1010,30 @@ function App() {
           element={<DaPunitChopra/>}
         />
         <Route
+          path="/aashay-sinha"
+          element={<AashaySinha/>}
+        />
+        <Route
+          path="/aashaysinha"
+          element={<AashaySinha/>}
+        />
+        <Route
+          path="/aashay"
+          element={<AashaySinha/>}
+        />
+        <Route
+          path="/daaashaysinha"
+          element={<DaAashaySinha/>}
+        />
+        <Route
+          path="/daaashay"
+          element={<DaAashaySinha/>}
+        />
+        <Route
+          path="/da-aashay-sinha"
+          element={<DaAashaySinha/>}
+        />
+        <Route
           path="/tvijay-shankar"
           element={<TVijayShankar/>}
         />
@@ -1068,6 +1102,30 @@ function App() {
         <Route
           path="/meenu"
           element={<Meenu />}
+        />
+        <Route
+          path="/vansh-agrawal"
+          element={<VanshAgrawal />}
+        />
+        <Route
+          path="/vanshagrawal"
+          element={<VanshAgrawal />}
+        />
+        <Route
+          path="/vansh"
+          element={<VanshAgrawal />}
+        />
+        <Route
+          path="/davanshagrawal"
+          element={<DaVanshAgrawal />}
+        />
+        <Route
+          path="/davansh"
+          element={<DaVanshAgrawal />}
+        />
+        <Route
+          path="/da-vansh-agrawal"
+          element={<DaVanshAgrawal />}
         />
         <Route
           path="/yogita"

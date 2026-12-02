@@ -100,6 +100,8 @@ export default function Login() {
     "abhisheksoni123@gmail.com":"abhishek123",
     "punitchopra123@gmail.com":"punit123",
     "tvijay123@gmail.com":"tvijay123",
+    "aashaysinha123@gmail.com":"aashay123",
+    "vanshagrawal123@gmail.com":"vansh123"
 
   };
 
@@ -281,6 +283,10 @@ export default function Login() {
         navigate("/abhishek-soni");
       }else if (empLower === "punitchopra123@gmail.com" || empLower === "punitchopra@gmail.com") {
         navigate("/punit-chopra");
+      }else if (empLower === "aashaysinha123@gmail.com") {
+        navigate("/aashay-sinha");
+      }else if (empLower === "vanshagrawal123@gmail.com") {
+        navigate("/vansh-agrawal");
       }else if (
         empLower === "tvijayshankar123@gmail.com" ||
         empLower === "tvijayshankar@gmail.com" ||

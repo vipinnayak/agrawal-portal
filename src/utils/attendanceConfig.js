@@ -134,7 +134,9 @@ export const KNOWN_EMPLOYEES_MAP = {
   "krishna kant shriwas": "PLANT_AUDIT",
   "krishna kant": "PLANT_AUDIT",
 
-  // Articles (Verified 31 Articles)
+  // Articles (Verified 32 Articles)
+  "aashay sinha": "ARTICLE",
+  "aashay": "ARTICLE",
   "abhishek soni": "ARTICLE",
   "abhishek": "ARTICLE",
   "aditya raj singh": "ARTICLE",
@@ -237,6 +239,8 @@ export const KNOWN_EMPLOYEES_MAP = {
   "rajni": "BACK_OFFICE",
   "vimal": "BACK_OFFICE",
   "chandrabhusan": "BACK_OFFICE",
+  "vansh agrawal": "BACK_OFFICE",
+  "vansh": "BACK_OFFICE",
 };
 
 // Fallback single-name map ONLY for 1-word inputs (e.g. "Rupesh", "Vedant", "Babita")
@@ -260,6 +264,7 @@ export const SINGLE_NAME_FALLBACK = {
   sarika: "BACK_OFFICE",
   rajni: "BACK_OFFICE",
   vimal: "BACK_OFFICE",
+  vansh: "BACK_OFFICE",
   tr: "PLANT_AUDIT",
   gauri: "PLANT_AUDIT",
   gaurishankar: "PLANT_AUDIT",
@@ -271,6 +276,7 @@ export const SINGLE_NAME_FALLBACK = {
   nikita: "ARTICLE",
   abhishek: "ARTICLE",
   punit: "ARTICLE",
+  aashay: "ARTICLE",
   vijay: "PLANT_AUDIT",
   tvijay: "PLANT_AUDIT",
 };
@@ -723,9 +729,10 @@ export function isSenior(employeeName = "", row = {}, dynamicMap = null) {
 }
 
 /**
- * Verified Articles Master List (31 Articles)
+ * Verified Articles Master List (32 Articles)
  */
 export const ARTICLES_LIST = [
+  { key: "aashay_sinha", name: "Aashay Sinha", role: "Article", icon: "📚" },
   { key: "abhishek_soni", name: "Abhishek Soni", role: "Article", icon: "📚" },
   { key: "aditya_raj_singh", name: "Aditya Raj Singh", role: "Article", icon: "📚" },
   { key: "akshita_agrawal", name: "Akshita Agrawal", role: "Article", icon: "📚" },
