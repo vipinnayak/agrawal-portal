@@ -175,6 +175,40 @@ export default function AdminMD() {
             Create and Manage PMS Assignments
           </p>
         </div>
+
+        {/* FORM SECTION */}
+        <div
+          style={{ ...styles.card, background: "#be123c" }}
+          onClick={() => navigate("/forms")}
+        >
+          <h2 style={styles.cardTitle}>
+            Form Section
+          </h2>
+
+          <p style={styles.cardText}>
+            Fill your forms & check status
+          </p>
+        </div>
+
+        {/* MD CONTROL PANEL */}
+        <div
+          style={{ ...styles.card, background: "#1e293b" }}
+          onClick={() =>
+            window.open(
+              "https://sites.google.com/view/mdcontrolpanel/task-flow-form-md-ea",
+              "_blank",
+              "noopener,noreferrer"
+            )
+          }
+        >
+          <h2 style={styles.cardTitle}>
+            MD Control Panel
+          </h2>
+
+          <p style={styles.cardText}>
+            Open MD & EA task flow panel
+          </p>
+        </div>
       </div>
     </div>
   );

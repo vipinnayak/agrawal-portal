@@ -24,7 +24,7 @@ export default function Login() {
 
     EA: "ea123",
 
-    "ADMIN(MD)": "admin123",
+    "ADMIN(MD)": "admin1711",
     "rajeshagrawal123@gmail.com": "md123",
     "harshmittal123@gmail.com": "harsh123",
     "kanhakediaajc@gmail.com": "kanha123",
